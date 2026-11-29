@@ -25,8 +25,8 @@ android {
         applicationId = bundleID
         minSdk = 23
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.0.13"
+        versionCode = 15
+        versionName = "1.0.14"
         manifestPlaceholders["redirectSchemeName"] =  bundleID
         manifestPlaceholders["redirectHostName"] =  "com.example.callback"
 

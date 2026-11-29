@@ -902,12 +902,23 @@ private fun RadioList(
     onFolder: (BrowseItem) -> Unit,
     onItem: (BrowseItem) -> Unit,
 ) {
+    // Counts up to load the current list again (after an action that changes it, like a sort or refresh row)
+    var reload by remember { mutableStateOf(0) }
+    // A row that is an action (Archive.org "Play Entire Show"): run it once, no list is opened
+    val runAction: (FavoriteEntry) -> Unit = { entry ->
+        // Not rememberCoroutineScope: leaving Browse would cancel the request half way
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            withContext(Dispatchers.IO) { LMS.runPluginAction(cmd, entry.id, entry.actionMenu) }
+            if (entry.action == "nowPlaying") NavState.showBrowse = false
+            if (entry.action == "refresh") reload++
+        }
+    }
     val atRoot = path.size <= 1
     val apps = path.firstOrNull()?.id == "apps"
     val folderId = path.lastOrNull()?.id ?: ""
     var radios by remember { mutableStateOf<List<RadioEntry>?>(null) }
     var entries by remember(cmd, path.size, folderId) { mutableStateOf<List<FavoriteEntry>?>(null) }
-    LaunchedEffect(atRoot, cmd, path.size, folderId) {
+    LaunchedEffect(atRoot, cmd, path.size, folderId, reload) {
         if (atRoot) {
             if (radios == null) radios = withContext(Dispatchers.IO) { if (apps) LMS.getApps() else LMS.getRadios() }
         } else {
@@ -964,6 +975,8 @@ private fun RadioList(
                     val svgPath = when {
                         radio.icon.endsWith("_svg.png") -> radio.icon.removeSuffix("_svg.png") + ".svg"
                         radio.name.equals("Radio Paradise", ignoreCase = true) -> "material/svg/radioparadise"
+                        // phish.in': Material has its own white fish for it
+                        radio.name.startsWith("phish.in", ignoreCase = true) -> "material/svg/fish"
                         else -> materialAppSvg[radio.cmd]
                     }
                     ThumbRow(
@@ -996,6 +1009,7 @@ private fun RadioList(
                     onSearch = { onSearch(cmd, BrowseItem(it.id, it.name)) },
                     onFolder = onFolder,
                     onItem = onItem,
+                    onAction = runAction,
                 )
             }
         }
@@ -1012,10 +1026,13 @@ private fun RadioEntryRow(
     onSearch: (FavoriteEntry) -> Unit,
     onFolder: (BrowseItem) -> Unit,
     onItem: (BrowseItem) -> Unit,
+    onAction: ((FavoriteEntry) -> Unit)? = null,
 ) {
     // An item with items below it opens its list (like Lyrion); if it is also playable, the list gets play icons on top
     val open = {
-        if (entry.isFolder) onFolder(BrowseItem(entry.id, entry.name, openable = entry.isAudio))
+        if (entry.isText) Unit
+        else if (entry.action.isNotBlank() && onAction != null) onAction(entry)
+        else if (entry.isFolder) onFolder(BrowseItem(entry.id, entry.name, openable = entry.isAudio))
         else onItem(BrowseItem(entry.id, entry.name))
     }
     when {
@@ -1025,6 +1042,30 @@ private fun RadioEntryRow(
             BrowseRow(entry.name, icon = Icons.Filled.NewReleases, modifier = modifier, onClick = { open() })
         entry.icon.endsWith("plugins/Podcast/html/images/icon.png") ->
             BrowseRow(entry.name, icon = Icons.Filled.RssFeed, modifier = modifier, onClick = { open() })
+        // Material's own one-colour icons ("..._MTL_icon_name.png", black on clear): shown in white
+        entry.icon.contains("_MTL_icon_") -> ThumbRow(
+            text = entry.name,
+            imageUrl = radioImageUrl(entry.icon),
+            placeholder = if (entry.isFolder) Icons.Filled.Folder else Icons.Outlined.MusicNote,
+            round = false,
+            imageLoader = imageLoader,
+            onClick = { open() },
+            modifier = modifier,
+            tintWhite = true,
+            fallbackUrl = radioImageUrl(entry.icon)
+        )
+        // A plugin icon "..._svg.png" has a one-colour svg beside it: shown in white, like Material does
+        entry.icon.endsWith("_svg.png") -> ThumbRow(
+            text = entry.name,
+            imageUrl = radioImageUrl(entry.icon.removeSuffix("_svg.png") + ".svg"),
+            placeholder = if (entry.isFolder) Icons.Filled.Folder else Icons.Outlined.MusicNote,
+            round = false,
+            imageLoader = imageLoader,
+            onClick = { open() },
+            modifier = modifier,
+            tintWhite = true,
+            fallbackUrl = radioImageUrl(entry.icon)
+        )
         entry.icon.isNotBlank() -> ThumbRow(
             text = entry.name,
             imageUrl = radioImageUrl(entry.icon),

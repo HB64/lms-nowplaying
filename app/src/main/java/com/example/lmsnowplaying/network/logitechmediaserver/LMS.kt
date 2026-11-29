@@ -100,6 +100,12 @@ data class FavoriteEntry(
     val isAudio: Boolean = false,
     // Address of a favorite (empty for other entries)
     val url: String = "",
+    // Not a list but an action of the plugin ("Play Entire Show"): "nowPlaying", "parent" or "refresh" = what happens after running
+    val action: String = "",
+    // The "menu" parameter the plugin wants with that action (Listen Later only works with it)
+    val actionMenu: String = "",
+    // Just a line of text of the plugin (a heading like "Wish List (0)"): nothing to open or play
+    val isText: Boolean = false,
 )
 
 // An entry of Lyrion's Radio menu: the plugin's command and its display name.
@@ -1960,16 +1966,62 @@ object LMS{
             if (parentId.isNotBlank()) command.add("item_id:$parentId")
             if (search != null) command.add("search:$search")
             val loop = pluginMenu(command)?.optJSONArray("loop_loop") ?: JSONArray()
-            (0 until loop.length()).mapNotNull {
+            val entries = (0 until loop.length()).mapNotNull {
                 val o = loop.getJSONObject(it)
                 val id = o.optString("id")
                 // Some plugins (Podcast) give the text as "title" instead of "name"
                 val name = o.optString("name").ifBlank { o.optString("title") }
                 val icon = o.optString("image").ifBlank { o.optString("icon") }
                 if (id.isBlank() || name.isBlank()) null
-                else FavoriteEntry(id, name, o.optInt("hasitems", 0) > 0, icon, o.optString("type") == "search", o.optInt("isaudio", 0) > 0)
+                else FavoriteEntry(
+                    id, name, o.optInt("hasitems", 0) > 0, icon, o.optString("type") == "search", o.optInt("isaudio", 0) > 0,
+                    isText = o.optString("type") == "text" && o.optInt("hasitems", 0) == 0 && o.optInt("isaudio", 0) == 0
+                )
+            }
+            // The menu form of the same list tells which rows are actions (go + nextWindow), like Material uses
+            if (search != null || entries.none { it.isFolder }) entries
+            else {
+                val actions = pluginActions(cmd, parentId, count)
+                // The ids of the two forms can differ in their start (hash); the last part is the row's place in the list
+                fun key(id: String) = id.substringAfterLast('.')
+                if (actions.isEmpty()) entries
+                else entries
+                    // A row that is a web page of the plugin (its settings) cannot be shown here
+                    .filterNot { e -> actions[key(e.id)]?.first == "weblink" }
+                    .map { e -> actions[key(e.id)]?.takeIf { e.isFolder }?.let { e.copy(action = it.first, actionMenu = it.second) } ?: e }
             }
         }
+    }
+
+    // Row id -> ("nowPlaying", "parent" or "refresh", menu parameter) for the rows of a plugin level that are an action. Empty when none or on any failure.
+    private suspend fun pluginActions(cmd: String, parentId: String, count: Int): Map<String, Pair<String, String>> {
+        return try {
+            val command = mutableListOf<Any>(cmd, "items", 0, count)
+            if (parentId.isNotBlank()) command.add("item_id:$parentId")
+            command.add("menu:1")
+            val loop = pluginMenu(command)?.optJSONArray("item_loop") ?: return emptyMap()
+            val found = mutableMapOf<String, Pair<String, String>>()
+            for (i in 0 until loop.length()) {
+                val row = loop.getJSONObject(i)
+                val go = row.optJSONObject("actions")?.optJSONObject("go") ?: continue
+                val next = go.optString("nextWindow")
+                val params = go.optJSONObject("params")
+                val id = params?.optString("item_id").orEmpty().substringAfterLast('.')
+                if (id.isBlank()) continue
+                if (row.optString("weblink").isNotBlank()) found[id] = "weblink" to ""
+                else if (next == "nowPlaying" || next == "parent" || next == "refresh") found[id] = next to params?.optString("menu").orEmpty()
+            }
+            found
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    // Runs an action row of a plugin once, the way Material does (with the plugin's own menu parameter).
+    suspend fun runPluginAction(cmd: String, itemId: String, menu: String) {
+        val command = mutableListOf<Any>(cmd, "items", 0, 200, "item_id:$itemId")
+        if (menu.isNotBlank()) command.add("menu:$menu")
+        pluginMenu(command)
     }
 
     // The saved playlists of the server.
