@@ -234,12 +234,12 @@ fun SettingsScreen(
     // Opened from the ⋮ menu: every change is saved at once, no Save row.
     // First start (no settings yet): "Save and start".
     val hasCancel = onCancel != null
-    val saveRow = 6
+    val saveRow = 5
     // Row 2: Now Playing settings (background, movement, by/from, text size, cover size, track info, volume step, seek step).
     // Row 4: Player settings (Local player, Default player, Synchronize…).
     // Row 5: My Music items and order (from the ⋮ menu) or Save and start (first start).
     // Row 6 (only from the ⋮ menu): About (version and release notes).
-    val rowCount = if (hasCancel) 8 else 7
+    val rowCount = 6
     val rp = if (hasCancel) 6.dp else 10.dp
     val playerOk: () -> Boolean = { LMS.playerMac.isNotBlank() && LMS.playerMac != "00:00:00:00:00:00" }
     val syncChange: (String, Int) -> Unit = { name, v ->
@@ -517,7 +517,7 @@ fun SettingsScreen(
                                     "mymusic" -> myMusicIds.size
                                     "syncmenu" -> 2
                                     "npview" -> 8
-                                    "playerset" -> if (hasCancel) 4 else 1
+                                    "playerset" -> if (hasCancel) 5 else 1
                                     "syncpick" -> syncCands.size.coerceAtLeast(1)
                                     "syncset" -> LMS.syncPrefNames.size
                                     "about" -> aboutLines.size.coerceAtLeast(1)
@@ -542,7 +542,7 @@ fun SettingsScreen(
                                     }
                                     // About: scroll, no wrapping round
                                     popup == "about" && event.key == Key.DirectionDown -> popupIndex = (popupIndex + 1).coerceAtMost(count - 1)
-                                    popup == "about" && event.key == Key.DirectionUp -> popupIndex = (popupIndex - 1).coerceAtLeast(0)
+                                    popup == "about" && event.key == Key.DirectionUp -> popupIndex = (popupIndex - 1).coerceAtLeast(-1)
                                     event.key == Key.DirectionLeft && popup == "about" -> popup = ""
                                     event.key == Key.DirectionDown -> popupIndex = (popupIndex + 1) % count
                                     event.key == Key.DirectionUp -> popupIndex = (popupIndex - 1 + count) % count
@@ -585,6 +585,9 @@ fun SettingsScreen(
                                     event.key == Key.DirectionLeft && popup == "motion" -> { popup = "npview"; popupIndex = 1 }
                                     event.key == Key.DirectionLeft && popup == "vol" -> { popup = "npview"; popupIndex = 6 }
                                     event.key == Key.DirectionLeft && popup == "seek" -> { popup = "npview"; popupIndex = 7 }
+                                    event.key == Key.DirectionLeft && popup == "mymusic" -> { orderGrab = false; popup = "" }
+                                    event.key == Key.DirectionLeft && popup == "defplayer" -> popup = ""
+                                    event.key == Key.DirectionLeft && popup == "player" -> popup = ""
                                     isOk -> when (popup) {
                                         "bg" -> { backgroundStyle = bgValues[popupIndex]; popup = "npview"; popupIndex = 0; persist() }
                                         "motion" -> { backgroundMotion = popupIndex; popup = "npview"; popupIndex = 1; persist() }
@@ -593,7 +596,11 @@ fun SettingsScreen(
                                         "mymusic" -> orderGrab = !orderGrab
                                         "about" -> {
                                             val r = aboutRelease
-                                            if (aboutPhase == 1) {
+                                            if (popupIndex == -1) {
+                                                // the "Check for updates" row above the release notes
+                                                checkUpdates = !checkUpdates
+                                                persist()
+                                            } else if (aboutPhase == 1) {
                                                 // downloading: Back or Left cancels
                                             } else if (aboutCheck == 3 && r != null && r.apkUrl.isNotBlank()) {
                                                 startAboutInstall(r)
@@ -609,7 +616,8 @@ fun SettingsScreen(
                                                 popup = "defplayer"
                                             }
                                             2 -> if (playerOk()) { playerSetReturn = 2; popupIndex = 0; popup = "syncmenu" }
-                                            3 -> { powerOffOnSwitch = !powerOffOnSwitch; persist() }
+                                            3 -> { standbyOnExit = !standbyOnExit; persist() }
+                                            4 -> { powerOffOnSwitch = !powerOffOnSwitch; persist() }
                                         }
                                         "npview" -> when (popupIndex) {
                                             0 -> { popupIndex = bgValues.indexOf(backgroundStyle).coerceAtLeast(0); popup = "bg" }
@@ -679,15 +687,15 @@ fun SettingsScreen(
                             when {
                                 event.key == Key.DirectionDown -> highlighted = (highlighted + 1) % rowCount
                                 event.key == Key.DirectionUp -> highlighted = (highlighted - 1 + rowCount) % rowCount
+                                // Opened from the ⋮ menu: Left leaves Settings, like Back
+                                event.key == Key.DirectionLeft && hasCancel -> onCancel?.invoke()
                                 isOk -> when (highlighted) {
                                     0 -> screen = "lms"
                                     1 -> screen = "jellyfin"
                                     2 -> { popupIndex = 0; popup = "npview" }
-                                    3 -> { standbyOnExit = !standbyOnExit; persist() }
-                                    4 -> { popupIndex = 0; popup = "playerset" }
-                                    5 -> if (!hasCancel) { checkUpdates = !checkUpdates } else { orderGrab = false; popupIndex = 0; popup = "mymusic" }
-                                    6 -> if (!hasCancel) doSave() else { checkUpdates = !checkUpdates; persist() }
-                                    7 -> if (hasCancel) { popupIndex = 0; popup = "about" }
+                                    3 -> { popupIndex = 0; popup = "playerset" }
+                                    4 -> if (!hasCancel) { checkUpdates = !checkUpdates } else { orderGrab = false; popupIndex = 0; popup = "mymusic" }
+                                    5 -> if (!hasCancel) doSave() else { popupIndex = 0; popup = "about" }
                                 }
                                 else -> return@onKeyEvent false
                             }
@@ -778,7 +786,8 @@ fun SettingsScreen(
                             if (hasCancel) {
                                 SRow("${stringResource(R.string.menu_default_player_prefix)}: ${defaultPlayerName.ifBlank { lastUsedLabel }}", Icons.Filled.Check, popupIndex == 1)
                                 SRow(stringResource(R.string.menu_sync), Icons.Outlined.Link, popupIndex == 2, dim = !playerOk())
-                                SRow("${stringResource(R.string.settings_power_off_on_switch)}: ${if (powerOffOnSwitch) onLabel else offLabel}", PowerIcon, popupIndex == 3)
+                                SRow("${stringResource(R.string.menu_standby_prefix)}: ${if (standbyOnExit) onLabel else offLabel}", PowerIcon, popupIndex == 3)
+                                SRow("${stringResource(R.string.settings_power_off_on_switch)}: ${if (powerOffOnSwitch) onLabel else offLabel}", PowerIcon, popupIndex == 4)
                             }
                         }
                         "about" -> {
@@ -811,7 +820,8 @@ fun SettingsScreen(
                                 },
                                 null, false, dim = aboutCheck != 3 && aboutPhase == 0, bold = aboutCheck == 3 || aboutPhase != 0
                             )
-                            LaunchedEffect(popupIndex) { aboutState.scrollToItem(popupIndex) }
+                            SRow("${stringResource(R.string.settings_check_updates)}: ${if (checkUpdates) onLabel else offLabel}", Icons.Filled.Refresh, popupIndex == -1)
+                            LaunchedEffect(popupIndex) { aboutState.scrollToItem(popupIndex.coerceAtLeast(0)) }
                             LazyColumn(state = aboutState, modifier = Modifier.heightIn(max = 300.dp)) {
                                 items(aboutLines.size) { i ->
                                     val (kind, text) = aboutLines[i]
@@ -1000,14 +1010,12 @@ fun SettingsScreen(
                             SRow("Lyrion: ${lmsUrl.ifBlank { notSet }}", ServerIcon, highlighted == 0, vPad = rp)
                             SRow("Jellyfin: ${jellyfinUrl.ifBlank { notSet }}", FilmstripIcon, highlighted == 1, vPad = rp)
                             SRow(stringResource(R.string.settings_np_view), BackgroundMenuIcon, highlighted == 2, vPad = rp)
-                            SRow("${stringResource(R.string.menu_standby_prefix)}: ${if (standbyOnExit) onLabel else offLabel}", PowerIcon, highlighted == 3, vPad = rp)
-                            SRow(stringResource(R.string.settings_player), Icons.Filled.PlayArrow, highlighted == 4, vPad = rp)
+                            SRow(stringResource(R.string.settings_player), Icons.Filled.PlayArrow, highlighted == 3, vPad = rp)
                             if (hasCancel) {
-                                SRow(stringResource(R.string.settings_mymusic_items), MyMusicIcon, highlighted == 5, vPad = rp)
-                                SRow("${stringResource(R.string.settings_check_updates)}: ${if (checkUpdates) onLabel else offLabel}", Icons.Filled.Refresh, highlighted == 6, vPad = rp)
-                                SRow(stringResource(R.string.settings_about), Icons.Outlined.Info, highlighted == 7, vPad = rp)
+                                SRow(stringResource(R.string.settings_mymusic_items), MyMusicIcon, highlighted == 4, vPad = rp)
+                                SRow(stringResource(R.string.settings_about), Icons.Outlined.Info, highlighted == 5, vPad = rp)
                             } else {
-                                SRow("${stringResource(R.string.settings_check_updates)}: ${if (checkUpdates) onLabel else offLabel}", Icons.Filled.Refresh, highlighted == 5, vPad = rp)
+                                SRow("${stringResource(R.string.settings_check_updates)}: ${if (checkUpdates) onLabel else offLabel}", Icons.Filled.Refresh, highlighted == 4, vPad = rp)
                                 SRow(stringResource(R.string.settings_save_and_start), null, highlighted == saveRow, vPad = rp, bold = true)
                             }
                         }

@@ -227,7 +227,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                     // Lyrion has no photo for this artist: use Jellyfin's, when it has one.
                     JellyfinArtistPhoto(artist)
                 }
-                InfoText(info?.bio, loading, none)
+                InfoText(info?.bio, loading, none, centered = true)
                 val albumList = albums
                 if (!albumList.isNullOrEmpty()) {
                     Spacer(Modifier.height(20.dp))
@@ -248,7 +248,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                     Box(Modifier.size(220.dp).clip(RoundedCornerShape(8.dp)).align(Alignment.CenterHorizontally)) { GetAlbumArt(coverUrl) }
                     Spacer(Modifier.height(12.dp))
                 }
-                InfoText(review, loading, none)
+                InfoText(review, loading, none, centered = true)
                 val list = tracks
                 if (!list.isNullOrEmpty()) {
                     Spacer(Modifier.height(20.dp))
@@ -403,17 +403,22 @@ private fun TrackDetails(
     v("replay_gain").takeIf { it.isNotEmpty() }?.let { rows.add(lTrackGain to db(it)) }
     v("album_replay_gain").takeIf { it.isNotEmpty() }?.let { rows.add(lAlbumGain to db(it)) }
 
-    Text(
-        text = stringResource(R.string.info_details),
-        color = Color.White,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(bottom = 8.dp)
-    )
-    rows.forEach { (label, value) ->
-        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text(label, color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp, modifier = Modifier.width(140.dp))
-            Text(value, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+    // The block (heading, labels and values) as one unit in the middle of the page
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+            Text(
+                text = stringResource(R.string.info_details),
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            rows.forEach { (label, value) ->
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text(label, color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp, modifier = Modifier.width(140.dp))
+                    Text(value, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }
