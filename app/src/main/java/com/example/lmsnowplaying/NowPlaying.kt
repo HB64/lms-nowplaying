@@ -413,9 +413,14 @@ fun PlayerScreen(){
                     if (next != null) {
                         nextTitle = next.title
                         nextArtist = next.artist
-                        nextCoverUrl = if (next.coverId.isNotEmpty())
-                            "${AppConfig.current.lmsUrl}/music/${next.coverId}/cover.jpg"
-                        else ""
+                        // Streams have a made-up negative cover id with no picture behind it: they have an artwork address instead
+                        val realCover = next.coverId.isNotEmpty() && (next.coverId.toLongOrNull() ?: 0L) >= 0L
+                        nextCoverUrl = when {
+                            realCover -> "${AppConfig.current.lmsUrl}/music/${next.coverId}/cover.jpg"
+                            next.artworkUrl.startsWith("http") -> next.artworkUrl
+                            next.artworkUrl.isNotBlank() -> "${AppConfig.current.lmsUrl}/" + next.artworkUrl.trimStart('/')
+                            else -> ""
+                        }
                     } else {
                         nextTitle = ""
                         nextArtist = ""

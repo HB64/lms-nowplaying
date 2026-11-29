@@ -800,7 +800,7 @@ object LMS{
     suspend fun getUpcoming(mac: String, count: Int = 25): List<QueueTrack> {
         if (mac == "00:00:00:00:00:00") return emptyList()
         return safeCall("getUpcoming", emptyList()) {
-            val reqString = "{\"method\": \"slim.request\", \"params\": [\"$mac\", [\"status\", \"-\", $count, \"tags:ac\"]]}"
+            val reqString = "{\"method\": \"slim.request\", \"params\": [\"$mac\", [\"status\", \"-\", $count, \"tags:acK\"]]}"
             val requestBody = reqString.toRequestBody("application/json".toMediaTypeOrNull())
             val res = lmsApi.queue(requestBody)
             val jsonData: String? = res.body()?.string()
@@ -818,6 +818,7 @@ object LMS{
                         title = item.optString("title", ""),
                         artist = item.optString("artist", ""),
                         coverId = item.optString("coverid", ""),
+                        artworkUrl = item.optString("artwork_url", ""),
                     )
                 )
             }
