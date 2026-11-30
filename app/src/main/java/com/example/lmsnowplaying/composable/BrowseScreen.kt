@@ -835,16 +835,16 @@ private fun MyMusicList(
     // Items switched off in Settings (My Music items) are left out; Search always stays.
     val hidden = AppConfig.current.hiddenMyMusic
     val all = mapOf(
-        "albumartists" to Triple(stringResource(R.string.browse_album_artists), onAlbumArtists, ArtistsIcon),
+        "albumartists" to Triple(stringResource(R.string.browse_album_artists), onAlbumArtists, AlbumArtistsIcon),
         "artists" to Triple(stringResource(R.string.browse_artists), onArtists, ArtistsIcon),
-        "composers" to Triple(stringResource(R.string.browse_composers), onComposers, ArtistsIcon),
-        "genres" to Triple(stringResource(R.string.browse_genres), onGenres, GenresIcon),
-        "years" to Triple(stringResource(R.string.browse_years), onYears, Icons.Outlined.MusicNote),
-        "releases" to Triple(stringResource(R.string.browse_releases), onReleases, Icons.Outlined.MusicNote),
-        "newmusic" to Triple(stringResource(R.string.browse_new_music), onNewMusic, Icons.Outlined.MusicNote),
-        "folders" to Triple(stringResource(R.string.browse_music_folder), onFolders, MusicFolderIcon),
+        "composers" to Triple(stringResource(R.string.browse_composers), onComposers, MmComposersIcon),
+        "genres" to Triple(stringResource(R.string.browse_genres), onGenres, MmGenresIcon),
+        "years" to Triple(stringResource(R.string.browse_years), onYears, MmYearsIcon),
+        "releases" to Triple(stringResource(R.string.browse_releases), onReleases, MmReleasesIcon),
+        "newmusic" to Triple(stringResource(R.string.browse_new_music), onNewMusic, MmNewMusicIcon),
+        "folders" to Triple(stringResource(R.string.browse_music_folder), onFolders, MmFolderIcon),
         "favorites" to Triple(stringResource(R.string.browse_favorites), onFavorites, FavoritesIcon),
-        "playlists" to Triple(stringResource(R.string.browse_playlists), onPlaylists, PlaylistsIcon),
+        "playlists" to Triple(stringResource(R.string.browse_playlists), onPlaylists, ActionBrowseIcon),
     )
     // Chosen order (items missing from it follow in the standard order); Search always stays on top
     val order = AppConfig.current.myMusicOrder

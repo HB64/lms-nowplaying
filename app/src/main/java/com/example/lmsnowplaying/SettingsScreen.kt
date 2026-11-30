@@ -195,6 +195,8 @@ fun SettingsScreen(
     var playerSetReturn by remember { mutableStateOf(-1) }
     // Default-player menu: -1 = the ⓘ button next to the title; the text shows after OK on it.
     var defInfoShown by remember { mutableStateOf(false) }
+    // My Music items: same idea, -1 = the ⓘ button next to the title
+    var mmInfoShown by remember { mutableStateOf(false) }
 
     val bgValues = listOf(
         SettingsRepository.BACKGROUND_STYLE_ARTIST,
@@ -540,6 +542,11 @@ fun SettingsScreen(
                                             persist()
                                         }
                                     }
+                                    // My Music items: up from the first row goes to the ⓘ button.
+                                    popup == "mymusic" && event.key == Key.DirectionDown ->
+                                        popupIndex = if (popupIndex == -1) 0 else (popupIndex + 1) % count
+                                    popup == "mymusic" && event.key == Key.DirectionUp ->
+                                        popupIndex = if (popupIndex == 0) -1 else if (popupIndex == -1) count - 1 else popupIndex - 1
                                     // About: scroll, no wrapping round
                                     popup == "about" && event.key == Key.DirectionDown -> popupIndex = (popupIndex + 1).coerceAtMost(count - 1)
                                     popup == "about" && event.key == Key.DirectionUp -> popupIndex = (popupIndex - 1).coerceAtLeast(-1)
@@ -547,7 +554,7 @@ fun SettingsScreen(
                                     event.key == Key.DirectionDown -> popupIndex = (popupIndex + 1) % count
                                     event.key == Key.DirectionUp -> popupIndex = (popupIndex - 1 + count) % count
                                     // My Music list: D-pad right shows/hides the item (OK picks it up to move it)
-                                    event.key == Key.DirectionRight && popup == "mymusic" -> {
+                                    event.key == Key.DirectionRight && popup == "mymusic" && popupIndex >= 0 -> {
                                         val id = orderedIds()[popupIndex]
                                         hiddenMyMusic = if (id in hiddenMyMusic) hiddenMyMusic - id else hiddenMyMusic + id
                                         persist()
@@ -593,7 +600,7 @@ fun SettingsScreen(
                                         "motion" -> { backgroundMotion = popupIndex; popup = "npview"; popupIndex = 1; persist() }
                                         "vol" -> { volumeStep = volValues[popupIndex]; popup = "npview"; popupIndex = 6; persist() }
                                         "seek" -> { seekStep = seekValues[popupIndex]; popup = "npview"; popupIndex = 7; persist() }
-                                        "mymusic" -> orderGrab = !orderGrab
+                                        "mymusic" -> if (popupIndex == -1) mmInfoShown = !mmInfoShown else orderGrab = !orderGrab
                                         "about" -> {
                                             val r = aboutRelease
                                             if (popupIndex == -1) {
@@ -694,7 +701,7 @@ fun SettingsScreen(
                                     1 -> screen = "jellyfin"
                                     2 -> { popupIndex = 0; popup = "npview" }
                                     3 -> { popupIndex = 0; popup = "playerset" }
-                                    4 -> if (!hasCancel) { checkUpdates = !checkUpdates } else { orderGrab = false; popupIndex = 0; popup = "mymusic" }
+                                    4 -> if (!hasCancel) { checkUpdates = !checkUpdates } else { orderGrab = false; mmInfoShown = false; popupIndex = 0; popup = "mymusic" }
                                     5 -> if (!hasCancel) doSave() else { popupIndex = 0; popup = "about" }
                                 }
                                 else -> return@onKeyEvent false
@@ -728,8 +735,41 @@ fun SettingsScreen(
                             }
                         }
                         "mymusic" -> {
-                            SRow(stringResource(R.string.settings_mymusic_items), null, false, bold = true)
-                            SRow(stringResource(R.string.settings_mymusic_order_hint), null, false, dim = true)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                            ) {
+                                Box(Modifier.size(18.dp))
+                                Text(
+                                    text = stringResource(R.string.settings_mymusic_items),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 10.dp)
+                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .padding(start = 8.dp)
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(if (popupIndex == -1) Color.White.copy(alpha = 0.3f) else Color.Transparent)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Info,
+                                        contentDescription = "Info",
+                                        tint = Color.White.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            if (mmInfoShown) {
+                                Text(
+                                    stringResource(R.string.settings_mymusic_order_hint),
+                                    color = Color.White.copy(alpha = 0.75f),
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                                )
+                            }
                             orderedIds().forEachIndexed { i, id ->
                                 SRow((if (orderGrab && popupIndex == i) "⇅  " else "") + (if (id in hiddenMyMusic) "☐  " else "☑  ") + myMusicLabels[myMusicIds.indexOf(id)], null, popupIndex == i)
                             }

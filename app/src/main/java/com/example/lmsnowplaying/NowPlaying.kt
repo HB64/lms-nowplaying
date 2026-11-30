@@ -1147,10 +1147,9 @@ fun PlayerScreen(){
 
 // Whether the artist-photo backdrop lookup should be skipped for this
 // track: either the user prefers the album cover, or the artist string
-// looks like a multi-artist credit (e.g. "Pete Namlook / Tetsu Inoue",
-// "Kronos Quartet & Mogwai"). Those rarely have a real photo on Lyrion or
-// Jellyfin, which tend to silently fall back to the album cover anyway -
-// so we skip straight to that instead of making the lookup at all.
+// has a "/" (a multi-artist credit like "Pete Namlook / Tetsu Inoue", and a
+// "/" breaks the address). A "&" is looked up: it is also in band names
+// such as "Mumford & Sons".
 private fun skipArtistBackdrop(artistName: String): Boolean {
     val style = AppConfig.current.backgroundStyle
     if (style == SettingsRepository.BACKGROUND_STYLE_ALBUM ||
@@ -1159,7 +1158,7 @@ private fun skipArtistBackdrop(artistName: String): Boolean {
         style == SettingsRepository.BACKGROUND_STYLE_STARFIELD) {
         return true
     }
-    return artistName.contains("/") || artistName.contains("&")
+    return artistName.contains("/")
 }
 
 fun formatDuration(seconds: Double): String {

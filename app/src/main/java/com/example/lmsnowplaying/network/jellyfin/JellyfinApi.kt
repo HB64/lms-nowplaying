@@ -77,10 +77,13 @@ object JellyfinApi {
         var imageUrl: String? = ""
 
         val result = CoroutineScope(Dispatchers.IO).async{
-            val artistSearch = artistApi.getArtists(searchTerm = artistName, limit = 1, nameStartsWith = artistName)
-            if(artistSearch.content.items?.isNotEmpty() == true){
-                val artistUUID = artistSearch.content.items?.get(0)?.id
-                imageUrl = artistUUID?.let { imageApi.getItemImageUrl(itemId = it, imageType = ImageType.BACKDROP) }
+            // Not nameStartsWith: Jellyfin finds nothing with it for a name with an apostrophe ("Guns N' Roses").
+            // Of the artists found, only one with exactly this name is used, the one with a backdrop first.
+            val found = artistApi.getArtists(searchTerm = artistName, limit = 10).content.items.orEmpty()
+                .filter { it.name.equals(artistName, ignoreCase = true) }
+            val artist = found.firstOrNull { !it.backdropImageTags.isNullOrEmpty() } ?: found.firstOrNull()
+            if(artist != null){
+                imageUrl = imageApi.getItemImageUrl(itemId = artist.id, imageType = ImageType.BACKDROP)
             }else{
                 val search = searchApi.getSearchHints(searchTerm = artistName, includeItemTypes = setOf(BaseItemKind.MUSIC_ARTIST))
                 if(search.content.searchHints.isNotEmpty()){

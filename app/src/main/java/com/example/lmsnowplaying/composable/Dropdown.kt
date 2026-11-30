@@ -583,7 +583,8 @@ fun MyUI() {
                         MenuRow(
                             text = "${stringResource(R.string.menu_default_player_prefix)}: ${AppConfig.current.defaultPlayerName.ifBlank { noneLabel }}",
                             icon = null,
-                            highlighted = playerIndex == listSize
+                            highlighted = playerIndex == listSize,
+                            alarmAt = if (onlyDefault) LMS.nextAlarm[defaultMac] else null
                         )
                     }
                     if (hasOnlyRow) {
@@ -605,6 +606,8 @@ fun MyUI() {
                             if (LMS.playerName.isNotBlank()) ": ${LMS.playerName}" else "",
                         icon = playerIcon(currentModel?.first ?: "", currentModel?.second ?: ""),
                         highlighted = highlightedIndex == playersRowIndex,
+                        // Only with "Only control default": otherwise the alarm is in the player list
+                        alarmAt = if (onlyDefault) LMS.nextAlarm[LMS.playerMac] else null,
                         trailing = {
                             // Power of the active player: Right moves the focus here, OK switches it
                             if (LMS.playerMac != "00:00:00:00:00:00") {
@@ -664,7 +667,7 @@ private fun alarmLabel(at: Long): String =
 
 // A row in the ⋮ menu: icon, then text; highlighted while the D-pad is on it.
 @Composable
-private fun MenuRow(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, highlighted: Boolean, trailing: (@Composable () -> Unit)? = null, maxLines: Int = 1) {
+private fun MenuRow(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, highlighted: Boolean, trailing: (@Composable () -> Unit)? = null, maxLines: Int = 1, alarmAt: Long? = null) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -677,10 +680,22 @@ private fun MenuRow(text: String, icon: androidx.compose.ui.graphics.vector.Imag
         } else {
             Box(Modifier.size(18.dp))
         }
-        Text(
-            text = text, color = Color.White, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+        Column(
             modifier = if (trailing != null) Modifier.weight(1f).padding(start = 10.dp) else Modifier.padding(start = 10.dp)
-        )
+        ) {
+            Text(text = text, color = Color.White, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+            if (alarmAt != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = AlarmIcon,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(end = 4.dp).size(12.dp)
+                    )
+                    Text(text = alarmLabel(alarmAt), color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
+                }
+            }
+        }
         trailing?.invoke()
     }
 }
