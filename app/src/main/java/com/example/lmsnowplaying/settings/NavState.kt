@@ -29,6 +29,8 @@ object NavState {
     var menuOpen by mutableStateOf(false)
     // A tip dialog is open: the screen underneath must not pull the focus away from it.
     var tipOpen by mutableStateOf(false)
+    // Set when the MusicIP row of the Mix list was opened: coming back puts the focus on it again
+    var mixReturnToMusicIp = false
     // The app is left for the Android installer (or its permission screen): that is no exit
     var leavingForInstall = false
 

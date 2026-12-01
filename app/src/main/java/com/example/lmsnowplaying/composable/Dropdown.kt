@@ -602,13 +602,21 @@ fun MyUI() {
                 if (hasPlayersRow) {
                     val currentModel = LMS.playerModels[LMS.playerMac]
                     MenuRow(
-                        text = stringResource(R.string.menu_players_header) +
-                            if (LMS.playerName.isNotBlank()) ": ${LMS.playerName}" else "",
+                        // Just the name of the active player, like Material; the title only while none is chosen
+                        text = LMS.playerName.ifBlank { stringResource(R.string.menu_players_header) },
                         icon = playerIcon(currentModel?.first ?: "", currentModel?.second ?: ""),
                         highlighted = highlightedIndex == playersRowIndex,
-                        // Only with "Only control default": otherwise the alarm is in the player list
-                        alarmAt = if (onlyDefault) LMS.nextAlarm[LMS.playerMac] else null,
+                        alarmAt = LMS.nextAlarm[LMS.playerMac],
                         trailing = {
+                            // Players that are synchronized with another one
+                            if (LMS.syncGroups.any { LMS.playerMac in it }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Link,
+                                    contentDescription = "Synced",
+                                    tint = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.padding(end = 8.dp).size(16.dp)
+                                )
+                            }
                             // Power of the active player: Right moves the focus here, OK switches it
                             if (LMS.playerMac != "00:00:00:00:00:00") {
                                 val powerOn = LMS.playerPower[LMS.playerMac] ?: true

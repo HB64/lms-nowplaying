@@ -1920,8 +1920,25 @@ private fun MixPanel(onMusicIp: () -> Unit) {
     }
 
     val firstFocus = remember { FocusRequester() }
+    val musicIpFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
+        // Coming back from the MusicIP list: the focus goes to its row (see below), not to the first row
+        if (NavState.mixReturnToMusicIp) {
+            // No MusicIP row after all (it did not answer): the first row gets the focus after all
+            kotlinx.coroutines.delay(2000)
+            if (!NavState.mixReturnToMusicIp) return@LaunchedEffect
+            NavState.mixReturnToMusicIp = false
+        }
         try { firstFocus.requestFocus() } catch (_: Exception) { }
+    }
+    LaunchedEffect(musicIpAvailable) {
+        if (musicIpAvailable && NavState.mixReturnToMusicIp) {
+            repeat(10) {
+                try { musicIpFocus.requestFocus(); NavState.mixReturnToMusicIp = false; return@LaunchedEffect } catch (_: Exception) { }
+                kotlinx.coroutines.delay(60)
+            }
+            NavState.mixReturnToMusicIp = false
+        }
     }
 
     val order = listOf(MixPlugin.SUGARCUBE, MixPlugin.MIPSTER, MixPlugin.RANDOMFLOW, MixPlugin.RANDOMPLAY)
@@ -1949,6 +1966,24 @@ private fun MixPanel(onMusicIp: () -> Unit) {
     }
     // The settings are folded away until opened
     var settingsOpen by remember { mutableStateOf(false) }
+    // Don't Stop The Music: its choices open as a list of their own
+    var dstmOpen by remember { mutableStateOf(false) }
+    var dstmWasOpen by remember { mutableStateOf(false) }
+    val dstmRowFocus = remember { FocusRequester() }
+    val dstmCurrentFocus = remember { FocusRequester() }
+    // Settings view: the settings button (focus goes back to it), and Left closes the view like Back
+    val gearFocus = remember { FocusRequester() }
+    val closeSettings: () -> Unit = {
+        settingsOpen = false
+        genresOpen = false
+        scope.launch {
+            kotlinx.coroutines.delay(60)
+            try { gearFocus.requestFocus() } catch (_: Exception) { }
+        }
+    }
+    val leftCloses = Modifier.onKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) { closeSettings(); true } else false
+    }
     val listState = rememberLazyListState()
     val genresFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
@@ -2078,7 +2113,7 @@ private fun MixPanel(onMusicIp: () -> Unit) {
                     setting.choices.getOrNull(setting.selected)?.trim()?.trim('(', ')')?.trim()
                         ?.let { it.isNotEmpty() && !it.equals("none", ignoreCase = true) } == true
                 var recipeInfo by remember { mutableStateOf(false) }
-                Column {
+                Column(modifier = leftCloses) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.weight(1f)) {
                             ChoiceRow(setting, if (index == 0) firstFocus else null) { next ->
@@ -2120,18 +2155,29 @@ private fun MixPanel(onMusicIp: () -> Unit) {
         }
     }
 
+    // Back closes the DSTM list first; the focus goes to the choice that is on, and back to the DSTM row
+    BackHandler(enabled = dstmOpen) { dstmOpen = false }
+    LaunchedEffect(dstmOpen) {
+        val wasOpen = dstmWasOpen
+        dstmWasOpen = dstmOpen
+        if (dstmOpen) {
+            repeat(10) {
+                kotlinx.coroutines.delay(60)
+                try { dstmCurrentFocus.requestFocus(); return@LaunchedEffect } catch (_: Exception) { }
+            }
+        } else if (wasOpen) {
+            repeat(10) {
+                kotlinx.coroutines.delay(60)
+                try { dstmRowFocus.requestFocus(); return@LaunchedEffect } catch (_: Exception) { }
+            }
+        }
+    }
+
     Column {
         if (active != null) {
-            val rowFocus = remember { FocusRequester() }
+            val rowFocus = gearFocus
             // Back closes the open settings first, instead of leaving the Mix list
-            BackHandler(enabled = settingsOpen) {
-                settingsOpen = false
-                genresOpen = false
-                scope.launch {
-                    kotlinx.coroutines.delay(60)
-                    try { rowFocus.requestFocus() } catch (_: Exception) { }
-                }
-            }
+            BackHandler(enabled = settingsOpen) { closeSettings() }
             val actions = buildList<Triple<ImageVector, String, () -> Unit>> {
                 // Closing Browse would cancel a request in this panel's own scope, so these two use their own
                 add(Triple(StartMixIcon, stringResource(R.string.mix_start_new), {
@@ -2158,7 +2204,8 @@ private fun MixPanel(onMusicIp: () -> Unit) {
             IconActionRow(actions, rowFocus, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         }
     HintLazyColumn(state = listState) {
-        items(shown.size) { index ->
+        // While the settings are open they are the only rows (Back returns to the list, on the settings button)
+        if (!settingsOpen && !dstmOpen) items(shown.size) { index ->
             val plugin = shown[index]
             val isOn = plugin in current.on
             BrowseRow(
@@ -2187,15 +2234,46 @@ private fun MixPanel(onMusicIp: () -> Unit) {
                 }
             )
         }
-        if (musicIpAvailable) {
-            item { BrowseRow(stringResource(R.string.browse_musicip), onClick = onMusicIp, icon = MusicIpIcon) }
-        }
-        if (MixPlugin.DSTM in current.available) {
+        if (musicIpAvailable && !settingsOpen && !dstmOpen) {
             item {
-                ChoiceRow(dstm, icon = DstmIcon) { next ->
-                    val cmd = dstm.commands[next]
-                    dstm = dstm.copy(selected = next)
-                    scope.launch(Dispatchers.IO) { LMS.runPluginCommand(cmd) }
+                BrowseRow(
+                    stringResource(R.string.browse_musicip) + " \u25BE",
+                    modifier = Modifier.focusRequester(musicIpFocus),
+                    onClick = { NavState.mixReturnToMusicIp = true; onMusicIp() },
+                    icon = MusicIpIcon
+                )
+            }
+        }
+        if (MixPlugin.DSTM in current.available && !settingsOpen) {
+            if (!dstmOpen) {
+                item {
+                    BrowseRow(
+                        text = if (dstm.choices.isEmpty()) dstm.text + " ..." else dstm.display + " \u25BE",
+                        onClick = { if (dstm.choices.isNotEmpty()) dstmOpen = true },
+                        modifier = Modifier.focusRequester(dstmRowFocus),
+                        icon = DstmIcon
+                    )
+                }
+            } else {
+                item { SectionHeader(dstm.text) }
+                items(dstm.choices.size) { i ->
+                    BrowseRow(
+                        text = dstm.choices[i],
+                        trailing = if (i == dstm.selected) "\u25CF" else "\u25CB",
+                        modifier = (if (i == maxOf(dstm.selected, 0)) Modifier.focusRequester(dstmCurrentFocus) else Modifier)
+                            .onKeyEvent { event ->
+                                // Left closes the list, like Back (the panel would go up a level otherwise)
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) { dstmOpen = false; true } else false
+                            },
+                        onClick = {
+                            dstmOpen = false
+                            if (i != dstm.selected) {
+                                val cmd = dstm.commands[i]
+                                dstm = dstm.copy(selected = i)
+                                scope.launch(Dispatchers.IO) { LMS.runPluginCommand(cmd) }
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -2222,25 +2300,26 @@ private fun MixPanel(onMusicIp: () -> Unit) {
                             (if (genresOpen) "▾ " else "▸ ") + "Genres" +
                                 (if (list != null && on != null) ": $on/${list.size}" else ""),
                             icon = GenresIcon,
+                            modifier = leftCloses,
                             onClick = { genresOpen = !genresOpen }
                         )
                     }
                     if (genresOpen && list != null) {
                         item {
-                            BrowseRow("Select all", icon = SelectAllIcon, modifier = Modifier.focusRequester(genresFocus), onClick = {
+                            BrowseRow("Select all", icon = SelectAllIcon, modifier = Modifier.focusRequester(genresFocus).then(leftCloses), onClick = {
                                 genres = list.map { it.first to true }
                                 scope.launch(Dispatchers.IO) { LMS.setAllGenres(true) }
                             })
                         }
                         item {
-                            BrowseRow("Select none", icon = SelectNoneIcon, onClick = {
+                            BrowseRow("Select none", icon = SelectNoneIcon, modifier = leftCloses, onClick = {
                                 genres = list.map { it.first to false }
                                 scope.launch(Dispatchers.IO) { LMS.setAllGenres(false) }
                             })
                         }
                         items(list.size) { gi ->
                             val (name, enabled) = list[gi]
-                            BrowseRow(name, trailing = if (enabled) "☑" else "☐", onClick = {
+                            BrowseRow(name, trailing = if (enabled) "☑" else "☐", modifier = leftCloses, onClick = {
                                 genres = list.toMutableList().also { it[gi] = name to !enabled }
                                 scope.launch(Dispatchers.IO) { LMS.setGenre(name, !enabled) }
                             })
