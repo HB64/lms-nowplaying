@@ -100,6 +100,15 @@
     <string name="browse_albums">Albums</string>
     <string name="browse_tracks">Tracks</string>
     <string name="browse_track">Track</string>
+    <string name="browse_library">Library: %1$s</string>
+    <string name="browse_count_artists">%1$d artists</string>
+    <string name="browse_count_albums">%1$d albums</string>
+    <string name="browse_count_genres">%1$d genres</string>
+    <string name="browse_count_years">%1$d years</string>
+    <string name="browse_count_items">%1$d items</string>
+    <string name="browse_count_tracks">%1$d tracks</string>
+    <string name="browse_count_playlists">%1$d playlists</string>
+    <string name="browse_library_all">All</string>
     <string name="browse_search">Search</string>
     <string name="browse_genres">Genres</string>
     <string name="browse_genre">Genre</string>

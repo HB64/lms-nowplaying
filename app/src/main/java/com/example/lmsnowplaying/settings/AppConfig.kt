@@ -38,12 +38,30 @@ object AppConfig {
         CoroutineScope(Dispatchers.IO).launch { SettingsRepository.saveLastPlayer(context, name, mac) }
     }
 
+    // Virtual library per player (mac to library id), kept on this device only
+    private val libraries = mutableMapOf<String, String>()
+
+    fun libraryFor(mac: String): String = libraries[mac] ?: ""
+
+    fun setLibrary(mac: String, id: String) {
+        if (mac.isBlank() || libraryFor(mac) == id) return
+        if (id.isBlank()) libraries.remove(mac) else libraries[mac] = id
+        val text = libraries.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        val context = appContext ?: return
+        CoroutineScope(Dispatchers.IO).launch { SettingsRepository.saveLibraryByPlayer(context, text) }
+    }
+
     suspend fun load(context: Context): SettingsRepository.Settings {
         current = SettingsRepository.get(context)
         appContext = context.applicationContext
         val last = SettingsRepository.getLastPlayer(context)
         lastPlayerName = last.first
         lastPlayerMac = last.second
+        libraries.clear()
+        SettingsRepository.getLibraryByPlayer(context).lines().forEach { line ->
+            val i = line.indexOf('=')
+            if (i > 0 && i < line.length - 1) libraries[line.substring(0, i)] = line.substring(i + 1)
+        }
         return current
     }
 }

@@ -190,6 +190,10 @@ fun BrowseScreen() {
         level = to
     }
 
+    // Entry count reported by lists that load their own data (level it belongs to, count)
+    var reportedCount by remember { mutableStateOf<Pair<BrowseLevel, Int>?>(null) }
+    val report: (Int) -> Unit = { n -> reportedCount = level to n }
+
     // Artist list, kept so going back returns to the same spot without reloading.
     var artists by remember { mutableStateOf<List<BrowseItem>?>(null) }
     val artistListState = rememberLazyListState()
@@ -486,6 +490,35 @@ fun BrowseScreen() {
                 }
             }
             }
+            // Number of entries under the title, like Material (lists that are loaded)
+            val count: Pair<Int, Int>? = when (level) {
+                BrowseLevel.ARTISTS -> artists?.size?.let { R.string.browse_count_artists to it }
+                BrowseLevel.ALBUM_ARTISTS -> albumArtists?.size?.let { R.string.browse_count_artists to it }
+                BrowseLevel.COMPOSERS -> composers?.size?.let { R.string.browse_count_artists to it }
+                BrowseLevel.GENRE_ARTISTS -> genreArtists?.size?.let { R.string.browse_count_artists to it }
+                BrowseLevel.ALBUMS -> albums?.size?.let { R.string.browse_count_albums to it }
+                BrowseLevel.YEAR_ALBUMS -> yearAlbums?.size?.let { R.string.browse_count_albums to it }
+                BrowseLevel.NEW_MUSIC -> newAlbums?.size?.let { R.string.browse_count_albums to it }
+                BrowseLevel.RELEASES -> releases?.size?.let { R.string.browse_count_albums to it }
+                BrowseLevel.GENRES -> genres?.size?.let { R.string.browse_count_genres to it }
+                BrowseLevel.YEARS -> years?.size?.let { R.string.browse_count_years to it }
+                BrowseLevel.FOLDER, BrowseLevel.FAVORITES, BrowseLevel.RADIO ->
+                    reportedCount?.takeIf { it.first == level }?.let { R.string.browse_count_items to it.second }
+                BrowseLevel.TRACKS, BrowseLevel.PLAYLIST_TRACKS ->
+                    reportedCount?.takeIf { it.first == level }?.let { R.string.browse_count_tracks to it.second }
+                BrowseLevel.PLAYLISTS ->
+                    reportedCount?.takeIf { it.first == level }?.let { R.string.browse_count_playlists to it.second }
+                else -> null
+            }
+            if (count != null) {
+                Text(
+                    stringResource(count.first, count.second),
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+                )
+            }
             if (level == BrowseLevel.MIX && showMixInfo) {
                 Text(
                     stringResource(R.string.mix_info),
@@ -517,6 +550,12 @@ fun BrowseScreen() {
                     onComposers = { go(BrowseLevel.COMPOSERS) },
                     onYears = { go(BrowseLevel.YEARS) },
                     onGenres = { go(BrowseLevel.GENRES) },
+                    onLibraryChanged = {
+                        // Lists were loaded for the previous library: load them again when opened
+                        artists = null; albumArtists = null; composers = null; years = null
+                        genres = null; newAlbums = null; releases = null
+                        albums = null; albumsArtistId = ""; yearAlbums = null; genreArtists = null; genreArtistsGenreId = ""
+                    },
                     onFolders = {
                         folderPath.clear()
                         folderPath.add(BrowseItem("", appContext.getString(R.string.browse_music_folder)))
@@ -569,6 +608,7 @@ fun BrowseScreen() {
                     }
                 )
                 BrowseLevel.RADIO -> RadioList(
+                    onCount = report,
                     path = radioPath,
                     cmd = radioCmd,
                     onRadio = { cmd, name ->
@@ -614,6 +654,7 @@ fun BrowseScreen() {
                 BrowseLevel.MUSICIP_SETTINGS -> MusicIpSettingsList()
                 BrowseLevel.FAVORITES -> favPath.lastOrNull()?.let { folder ->
                     FavoritesList(
+                        onCount = report,
                         folder = folder,
                         onFolder = { favPath.add(it) },
                         onAlbum = chooseAlbum,
@@ -625,12 +666,12 @@ fun BrowseScreen() {
                     )
                 }
                 BrowseLevel.FAVORITE_ACTIONS -> actionFavorite?.let { FavoriteActions(it, onDone = goBack) }
-                BrowseLevel.PLAYLISTS -> PlaylistList(onItem = {
+                BrowseLevel.PLAYLISTS -> PlaylistList(onCount = report, onItem = {
                     actionPlaylist = it
                     selectedTrackId = ""
                     go(BrowseLevel.PLAYLIST_TRACKS)
                 })
-                BrowseLevel.PLAYLIST_TRACKS -> actionPlaylist?.let { PlaylistTracks(it, selectedId = selectedTrackId, onTrack = chooseTrack) }
+                BrowseLevel.PLAYLIST_TRACKS -> actionPlaylist?.let { PlaylistTracks(it, selectedId = selectedTrackId, onTrack = chooseTrack, onCount = report) }
                 BrowseLevel.MUSICIP_MOODS -> MusicIpMoodList(
                     onMood = {
                         chosenMood = it
@@ -676,6 +717,7 @@ fun BrowseScreen() {
                         folder = folder,
                         onFolder = { folderPath.add(it) },
                         onTrack = chooseTrack,
+                        onCount = report,
                     )
                 }
                 BrowseLevel.YEARS -> LoadedList(
@@ -756,6 +798,7 @@ fun BrowseScreen() {
                     }
                 )
                 BrowseLevel.TRACKS -> TrackList(
+                    onCount = report,
                     albumId = chosenAlbum?.id ?: "",
                     listState = trackListState,
                     selectedTrackId = selectedTrackId,
@@ -831,7 +874,55 @@ private fun MyMusicList(
     onAlbumArtists: () -> Unit,
     onComposers: () -> Unit,
     onYears: () -> Unit,
+    onLibraryChanged: () -> Unit,
 ) {
+    // Virtual library of the active player (kept on this device): a row on top opens a list to choose from.
+    var libs by remember { mutableStateOf<List<BrowseItem>>(emptyList()) }
+    var libraryId by remember { mutableStateOf(LMS.libraryId) }
+    var pickOpen by remember { mutableStateOf(false) }
+    var wasOpen by remember { mutableStateOf(false) }
+    val libFocus = remember { FocusRequester() }
+    val pickFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        val loaded = withContext(Dispatchers.IO) { LMS.getLibraries() } ?: return@LaunchedEffect
+        // A library that no longer exists on the server must not keep filtering the lists
+        if (libraryId.isNotBlank() && loaded.none { it.id == libraryId }) {
+            LMS.setLibrary("")
+            libraryId = ""
+            onLibraryChanged()
+        }
+        libs = loaded
+    }
+    BackHandler(enabled = pickOpen) { pickOpen = false }
+    LaunchedEffect(pickOpen) {
+        if (pickOpen) { wasOpen = true; runCatching { pickFocus.requestFocus() } }
+        else if (wasOpen) { wasOpen = false; runCatching { libFocus.requestFocus() } }
+    }
+    if (pickOpen) {
+        val leftCloses = Modifier.onKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) { pickOpen = false; true } else false
+        }
+        val options = listOf(BrowseItem("", stringResource(R.string.browse_library_all))) + libs
+        HintLazyColumn {
+            itemsIndexed(options) { _, o ->
+                val current = o.id == libraryId
+                BrowseRow(
+                    o.name,
+                    trailing = if (current) "\u2713" else null,
+                    modifier = leftCloses.then(if (current) Modifier.focusRequester(pickFocus) else Modifier),
+                    onClick = {
+                        pickOpen = false
+                        if (!current) {
+                            LMS.setLibrary(o.id)
+                            libraryId = o.id
+                            onLibraryChanged()
+                        }
+                    },
+                )
+            }
+        }
+        return
+    }
     // Items switched off in Settings (My Music items) are left out; Search always stays.
     val hidden = AppConfig.current.hiddenMyMusic
     val all = mapOf(
@@ -857,12 +948,23 @@ private fun MyMusicList(
     LaunchedEffect(Unit) { startFocus.requestFocus() }
 
     // Scrolls (with the fade + arrow hint) when more rows are on than fit.
-    HintLazyColumn(state = rememberLazyListState(initialFirstVisibleItemIndex = startIndex)) {
-        itemsIndexed(rows) { i, (label, onClick, icon) ->
+    // The library row stays fixed under the title; the items below scroll.
+    Column {
+        if (libs.isNotEmpty()) {
+            val name = libs.firstOrNull { it.id == libraryId }?.name ?: stringResource(R.string.browse_library_all)
             BrowseRow(
-                label, onClick = onClick, icon = icon,
-                modifier = Modifier.trackFocus("MY_MUSIC", i).then(if (i == startIndex) Modifier.focusRequester(startFocus) else Modifier),
+                stringResource(R.string.browse_library, name) + " \u25BE",
+                onClick = { pickOpen = true },
+                modifier = Modifier.focusRequester(libFocus),
             )
+        }
+        HintLazyColumn(modifier = Modifier.weight(1f), state = rememberLazyListState(initialFirstVisibleItemIndex = startIndex)) {
+            itemsIndexed(rows, key = { _, row -> row.first }) { i, (label, onClick, icon) ->
+                BrowseRow(
+                    label, onClick = onClick, icon = icon,
+                    modifier = Modifier.trackFocus("MY_MUSIC", i).then(if (i == startIndex) Modifier.focusRequester(startFocus) else Modifier),
+                )
+            }
         }
     }
 }
@@ -901,6 +1003,7 @@ private fun RadioList(
     onSearch: (String, BrowseItem) -> Unit,
     onFolder: (BrowseItem) -> Unit,
     onItem: (BrowseItem) -> Unit,
+    onCount: (Int) -> Unit = {},
 ) {
     // Counts up to load the current list again (after an action that changes it, like a sort or refresh row)
     var reload by remember { mutableStateOf(0) }
@@ -927,6 +1030,7 @@ private fun RadioList(
     }
 
     val shownCount = if (atRoot) radios?.size else entries?.size
+    LaunchedEffect(shownCount) { shownCount?.let { onCount(it) } }
     if (shownCount == null) {
         Text(stringResource(R.string.common_loading), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp))
         return
@@ -1193,11 +1297,13 @@ private fun FavoritesList(
     onAlbum: (BrowseItem) -> Unit,
     onRemoved: () -> Unit,
     onItem: (BrowseItem) -> Unit,
+    onCount: (Int) -> Unit = {},
 ) {
     var entries by remember(folder.id) { mutableStateOf<List<FavoriteEntry>?>(null) }
     LaunchedEffect(folder.id) {
         entries = withContext(Dispatchers.IO) { LMS.getFavorites(folder.id) }
     }
+    LaunchedEffect(entries) { entries?.let { onCount(it.size) } }
 
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -1466,9 +1572,10 @@ private fun FavoriteActions(favorite: BrowseItem, onDone: () -> Unit, plugin: St
 
 // The saved playlists of the server.
 @Composable
-private fun PlaylistList(onItem: (BrowseItem) -> Unit) {
+private fun PlaylistList(onItem: (BrowseItem) -> Unit, onCount: (Int) -> Unit = {}) {
     var entries by remember { mutableStateOf<List<BrowseItem>?>(null) }
     LaunchedEffect(Unit) { entries = withContext(Dispatchers.IO) { LMS.getPlaylists() } }
+    LaunchedEffect(entries) { entries?.let { onCount(it.size) } }
 
     val list = entries
     if (list == null) {
@@ -1530,9 +1637,10 @@ private fun MusicIpMoodList(onMood: (String) -> Unit, onSettings: () -> Unit) {
 
 // The tracks of one playlist; OK on a track opens its action menu.
 @Composable
-private fun PlaylistTracks(playlist: BrowseItem, selectedId: String, onTrack: (BrowseTrack) -> Unit) {
+private fun PlaylistTracks(playlist: BrowseItem, selectedId: String, onTrack: (BrowseTrack) -> Unit, onCount: (Int) -> Unit = {}) {
     var entries by remember(playlist.id) { mutableStateOf<List<Pair<BrowseTrack, String>>?>(null) }
     LaunchedEffect(playlist.id) { entries = withContext(Dispatchers.IO) { LMS.getPlaylistTracks(playlist.id) } }
+    LaunchedEffect(entries) { entries?.let { onCount(it.size) } }
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     // The row of icons above the tracks acts on the whole playlist
@@ -2384,11 +2492,13 @@ private fun FolderList(
     folder: BrowseItem,
     onFolder: (BrowseItem) -> Unit,
     onTrack: (BrowseTrack) -> Unit,
+    onCount: (Int) -> Unit = {},
 ) {
     var entries by remember(folder.id) { mutableStateOf<List<FolderEntry>?>(null) }
     LaunchedEffect(folder.id) {
         entries = withContext(Dispatchers.IO) { LMS.getFolder(folder.id) }
     }
+    LaunchedEffect(entries) { entries?.let { onCount(it.size) } }
 
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -3095,13 +3205,14 @@ private fun ReleasesSortList(onChanged: () -> Unit, onDone: () -> Unit) {
 }
 
 @Composable
-private fun TrackList(albumId: String, listState: LazyListState, selectedTrackId: String, onTrack: (BrowseTrack) -> Unit) {
+private fun TrackList(albumId: String, listState: LazyListState, selectedTrackId: String, onTrack: (BrowseTrack) -> Unit, onCount: (Int) -> Unit = {}) {
     var tracks by remember(albumId) { mutableStateOf<List<BrowseTrack>?>(null) }
     LaunchedEffect(albumId) {
         if (albumId.isNotBlank()) {
             tracks = withContext(Dispatchers.IO) { LMS.getTracks(albumId) }
         }
     }
+    LaunchedEffect(tracks) { tracks?.let { onCount(it.size) } }
 
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()

@@ -2168,9 +2168,32 @@ object LMS{
         }
     }
 
+    // Virtual library of the active player: chosen in My Music and kept on this device only (nothing is
+    // sent to the server); browse queries get it as library_id.
+    val libraryId: String get() = com.example.lmsnowplaying.settings.AppConfig.libraryFor(playerMac)
+
+    fun setLibrary(id: String) = com.example.lmsnowplaying.settings.AppConfig.setLibrary(playerMac, id)
+
+    // The server's virtual libraries; null when the request fails.
+    suspend fun getLibraries(): List<BrowseItem>? {
+        return safeCall<List<BrowseItem>?>("getLibraries", null) {
+            val loop = rpcLoop(listOf("libraries"), "folder_loop")
+            (0 until loop.length()).map {
+                val o = loop.getJSONObject(it)
+                BrowseItem(o.optString("id"), o.optString("name"))
+            }
+        }
+    }
+
+    // library_id:<id> for browse queries; empty when all music is used.
+    private fun libraryParam(): List<Any> = if (libraryId.isBlank()) emptyList() else listOf("library_id:$libraryId")
+
+    // Same as libraryParam, as a JSON fragment for the hand-built request strings.
+    private fun libraryJson(): String = libraryParam().firstOrNull()?.let { ", \"$it\"" } ?: ""
+
     suspend fun getGenres(count: Int = 2000): List<BrowseItem> {
         return safeCall("getGenres", emptyList()) {
-            val loop = rpcLoop(listOf("genres", 0, count), "genres_loop")
+            val loop = rpcLoop(listOf<Any>("genres", 0, count) + libraryParam(), "genres_loop")
             (0 until loop.length()).map {
                 val o = loop.getJSONObject(it)
                 BrowseItem(o.optString("id"), o.optString("genre"))
@@ -2180,7 +2203,7 @@ object LMS{
 
     suspend fun getArtistsByGenre(genreId: String, count: Int = 5000): List<BrowseItem> {
         return safeCall("getArtistsByGenre", emptyList()) {
-            val loop = rpcLoop(listOf("artists", 0, count, "genre_id:$genreId"), "artists_loop")
+            val loop = rpcLoop(listOf<Any>("artists", 0, count, "genre_id:$genreId") + libraryParam(), "artists_loop")
             (0 until loop.length()).map {
                 val o = loop.getJSONObject(it)
                 BrowseItem(o.optString("id"), o.optString("artist"))
@@ -2219,7 +2242,7 @@ object LMS{
     // role: Lyrion role token(s) to restrict to (e.g. ALBUMARTIST); empty = the normal list.
     suspend fun getArtists(count: Int = 500, role: String = ""): List<BrowseItem> {
         return safeCall("getArtists", emptyList()) {
-            val roleParam = if (role.isNotEmpty()) ", \"role_id:$role\"" else ""
+            val roleParam = (if (role.isNotEmpty()) ", \"role_id:$role\"" else "") + libraryJson()
             val reqString = "{\"method\": \"slim.request\", \"params\": [\"\", [\"artists\", 0, $count$roleParam]]}"
             val requestBody = reqString.toRequestBody("application/json".toMediaTypeOrNull())
             val res = lmsApi.browseArtists(requestBody)
@@ -2239,7 +2262,7 @@ object LMS{
     // role: restrict to albums where the artist has this role (e.g. COMPOSER); empty = normal.
     suspend fun getAlbums(artistId: String, count: Int = 500, role: String = ""): List<BrowseItem> {
         return safeCall("getAlbums", emptyList()) {
-            val roleParam = if (role.isNotEmpty()) ", \"role_id:$role\"" else ""
+            val roleParam = (if (role.isNotEmpty()) ", \"role_id:$role\"" else "") + libraryJson()
             val reqString = "{\"method\": \"slim.request\", \"params\": [\"\", [\"albums\", 0, $count, \"artist_id:$artistId\"$roleParam, \"sort:yearalbum\", \"tags:lj\"]]}"
             val requestBody = reqString.toRequestBody("application/json".toMediaTypeOrNull())
             val res = lmsApi.browseAlbums(requestBody)
@@ -2259,7 +2282,7 @@ object LMS{
     // Years that have albums, newest first (year 0 = no year tag is left out).
     suspend fun getYears(): List<BrowseItem> {
         return safeCall("getYears", emptyList()) {
-            val loop = rpcLoop(listOf("years", 0, 1000), "years_loop")
+            val loop = rpcLoop(listOf<Any>("years", 0, 1000) + libraryParam(), "years_loop")
             (0 until loop.length())
                 .map { loop.getJSONObject(it).optString("year") }
                 .filter { it.isNotEmpty() && it != "0" }
@@ -2271,7 +2294,7 @@ object LMS{
     // Albums of one year, with the artist as second line.
     suspend fun getAlbumsByYear(year: String, count: Int = 1000): List<BrowseItem> {
         return safeCall("getAlbumsByYear", emptyList()) {
-            val loop = rpcLoop(listOf("albums", 0, count, "year:$year", "sort:album", "tags:lja"), "albums_loop")
+            val loop = rpcLoop(listOf<Any>("albums", 0, count, "year:$year", "sort:album", "tags:lja") + libraryParam(), "albums_loop")
             (0 until loop.length()).map {
                 val o = loop.getJSONObject(it)
                 BrowseItem(o.optString("id"), o.optString("album"), o.optString("artwork_track_id"), o.optString("artist"))
@@ -2282,7 +2305,7 @@ object LMS{
     // All albums in the given Lyrion sort order (like Material's Releases).
     suspend fun getReleases(sort: String = "artistalbum", count: Int = 10000): List<BrowseItem> {
         return safeCall("getReleases", emptyList()) {
-            val loop = rpcLoop(listOf("albums", 0, count, "sort:$sort", "tags:ljayE"), "albums_loop")
+            val loop = rpcLoop(listOf<Any>("albums", 0, count, "sort:$sort", "tags:ljayE") + libraryParam(), "albums_loop")
             (0 until loop.length()).map {
                 val o = loop.getJSONObject(it)
                 BrowseItem(o.optString("id"), o.optString("album"), o.optString("artwork_track_id"), o.optString("artist"), o.optString("year"), service = serviceOfExtId(o.optString("extid")))
@@ -2293,7 +2316,7 @@ object LMS{
     // Newest albums first (Lyrion sort:new), with the artist as second line.
     suspend fun getNewAlbums(count: Int = 200): List<BrowseItem> {
         return safeCall("getNewAlbums", emptyList()) {
-            val loop = rpcLoop(listOf("albums", 0, count, "sort:new", "tags:ljaE"), "albums_loop")
+            val loop = rpcLoop(listOf<Any>("albums", 0, count, "sort:new", "tags:ljaE") + libraryParam(), "albums_loop")
             (0 until loop.length()).map {
                 val o = loop.getJSONObject(it)
                 BrowseItem(o.optString("id"), o.optString("album"), o.optString("artwork_track_id"), o.optString("artist"), service = serviceOfExtId(o.optString("extid")))

@@ -234,6 +234,16 @@ object SettingsRepository {
         }
     }
 
+    // Virtual library chosen per player, kept on this device only: "mac=id" lines.
+    private val LIBRARY_BY_PLAYER = stringPreferencesKey("library_by_player")
+
+    suspend fun saveLibraryByPlayer(context: Context, value: String) {
+        context.dataStore.edit { prefs -> prefs[LIBRARY_BY_PLAYER] = value }
+    }
+
+    suspend fun getLibraryByPlayer(context: Context): String =
+        context.dataStore.data.first()[LIBRARY_BY_PLAYER] ?: ""
+
     suspend fun getLastPlayer(context: Context): Pair<String, String> {
         val prefs = context.dataStore.data.first()
         return (prefs[LAST_PLAYER_NAME] ?: "") to (prefs[LAST_PLAYER_MAC] ?: "")
