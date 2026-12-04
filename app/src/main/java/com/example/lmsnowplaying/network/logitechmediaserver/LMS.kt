@@ -22,6 +22,9 @@ data class QueueTrack(
     val coverId: String,
     // Cover address of streaming tracks (they have no local cover id)
     val artworkUrl: String = "",
+    // Album of the track; blank for streams and other tracks without one
+    val albumId: String = "",
+    val album: String = "",
 )
 
 // The whole play queue and the position of the current track in it.
@@ -862,7 +865,7 @@ object LMS{
         }
         return safeCall("playlistControl($cmd)", false) {
             if (cmd == "load") power(true)
-            val reqString = "{\"method\": \"slim.request\", \"params\": [\"$playerMac\", [\"playlistcontrol\",\"cmd:$cmd\",\"$target\"]]}"
+            val reqString = "{\"method\": \"slim.request\", \"params\": [\"$playerMac\", [\"playlistcontrol\",\"cmd:$cmd\",\"$target\"${if (albumId != null) libraryJson() else ""}]]}"
             val requestBody = reqString.toRequestBody("application/json".toMediaTypeOrNull())
             lmsApi.playlistControl(requestBody)
             true
@@ -1109,14 +1112,32 @@ object LMS{
     // ask for plenty so albums and tracks make it into the response too.
     suspend fun search(term: String, count: Int = 300): SearchResults {
         return safeCall("search", SearchResults()) {
-            val params = JSONArray().put("").put(
-                JSONArray().put("search").put(0).put(count).put("term:$term")
-            )
-            val reqString = JSONObject().put("method", "slim.request").put("params", params).toString()
-            val requestBody = reqString.toRequestBody("application/json".toMediaTypeOrNull())
-            val res = lmsApi.search(requestBody)
-            val jsonData: String? = res.body()?.string()
-            val result = JSONObject(jsonData).getJSONObject("result")
+            val result: JSONObject
+            if (libraryId.isBlank()) {
+                val params = JSONArray().put("").put(JSONArray().put("search").put(0).put(count).put("term:$term"))
+                val reqString = JSONObject().put("method", "slim.request").put("params", params).toString()
+                val requestBody = reqString.toRequestBody("application/json".toMediaTypeOrNull())
+                val res = lmsApi.search(requestBody)
+                val jsonData: String? = res.body()?.string()
+                result = JSONObject(jsonData).getJSONObject("result")
+            } else {
+                // The search command ignores library_id: ask for artists, albums and tracks one by one,
+                // and give the answers the same shape as the search command does.
+                val lib = libraryParam()
+                val a = rpcLoop(listOf<Any>("artists", 0, count, "search:$term") + lib, "artists_loop")
+                val b = rpcLoop(listOf<Any>("albums", 0, count, "search:$term") + lib, "albums_loop")
+                val t = rpcLoop(listOf<Any>("titles", 0, count, "search:$term") + lib, "titles_loop")
+                result = JSONObject()
+                result.put("contributors_loop", JSONArray().also { arr ->
+                    for (i in 0 until a.length()) a.getJSONObject(i).let { arr.put(JSONObject().put("contributor_id", it.optString("id")).put("contributor", it.optString("artist"))) }
+                })
+                result.put("albums_loop", JSONArray().also { arr ->
+                    for (i in 0 until b.length()) b.getJSONObject(i).let { arr.put(JSONObject().put("album_id", it.optString("id")).put("album", it.optString("album"))) }
+                })
+                result.put("tracks_loop", JSONArray().also { arr ->
+                    for (i in 0 until t.length()) t.getJSONObject(i).let { arr.put(JSONObject().put("track_id", it.optString("id")).put("track", it.optString("title"))) }
+                })
+            }
 
             val artists = mutableListOf<BrowseItem>()
             val loopA = result.optJSONArray("contributors_loop") ?: JSONArray()
@@ -1141,14 +1162,14 @@ object LMS{
             // for it separately with the same term and match by id. If either
             // lookup fails the rows simply have no picture.
             val albumInfo = try {
-                val loop = rpcLoop(listOf("albums", 0, count, "search:$term", "tags:lja"), "albums_loop")
+                val loop = rpcLoop(listOf<Any>("albums", 0, count, "search:$term", "tags:lja") + libraryParam(), "albums_loop")
                 (0 until loop.length()).associate {
                     val o = loop.getJSONObject(it)
                     o.optString("id") to Pair(o.optString("artwork_track_id"), o.optString("artist"))
                 }
             } catch (e: Exception) { emptyMap() }
             val trackInfo = try {
-                val loop = rpcLoop(listOf("titles", 0, count, "search:$term", "tags:caltem"), "titles_loop")
+                val loop = rpcLoop(listOf<Any>("titles", 0, count, "search:$term", "tags:caltem") + libraryParam(), "titles_loop")
                 (0 until loop.length()).associate {
                     val o = loop.getJSONObject(it)
                     val sub = listOf(o.optString("artist"), o.optString("album")).filter { s -> s.isNotEmpty() }
@@ -1160,7 +1181,7 @@ object LMS{
             // the artist, so the right album is recognised at a glance.
             val matchByAlbum = HashMap<String, MutableList<String>>()
             try {
-                val loop = rpcLoop(listOf("titles", 0, count, "search:$term", "tags:caltem"), "titles_loop")
+                val loop = rpcLoop(listOf<Any>("titles", 0, count, "search:$term", "tags:caltem") + libraryParam(), "titles_loop")
                 for (k in 0 until loop.length()) {
                     val o = loop.getJSONObject(k)
                     val alb = o.optString("album_id")
@@ -1599,7 +1620,7 @@ object LMS{
         val mac = playerMac
         if (mac == "00:00:00:00:00:00") return QueueList()
         return safeCall("getQueue", QueueList()) {
-            val status = rpcPlayer(mac, listOf("status", 0, count, "tags:acK"))
+            val status = rpcPlayer(mac, listOf("status", 0, count, "tags:acKel"))
             val loop = status.optJSONArray("playlist_loop") ?: JSONArray()
             val tracks = (0 until loop.length()).map {
                 val o = loop.getJSONObject(it)
@@ -1609,6 +1630,8 @@ object LMS{
                     artist = o.optString("artist", ""),
                     coverId = o.optString("coverid", ""),
                     artworkUrl = o.optString("artwork_url", ""),
+                    albumId = o.optString("album_id", "").let { if (it == "0") "" else it },
+                    album = o.optString("album", ""),
                 )
             }
             QueueList(tracks, status.optInt("playlist_cur_index", 0))
@@ -2185,6 +2208,17 @@ object LMS{
         }
     }
 
+    // Library of any player as stored on the server ("" = all music); Material's Player settings use the same value.
+    suspend fun getServerLibrary(mac: String): String = safeCall("getServerLibrary", "") {
+        val id = rpcPlayer(mac, listOf("playerpref", "libraryId", "?")).optString("_p2")
+        if (id == "-1" || id == "null") "" else id
+    }
+
+    suspend fun setServerLibrary(mac: String, id: String) {
+        if (mac == "00:00:00:00:00:00") return
+        safeCall("setServerLibrary", Unit) { rpcPlayer(mac, listOf("playerpref", "libraryId", id.ifBlank { "-1" })); Unit }
+    }
+
     // library_id:<id> for browse queries; empty when all music is used.
     private fun libraryParam(): List<Any> = if (libraryId.isBlank()) emptyList() else listOf("library_id:$libraryId")
 
@@ -2402,7 +2436,7 @@ object LMS{
 
     suspend fun getTracks(albumId: String, count: Int = 200): List<BrowseTrack> {
         return safeCall("getTracks", emptyList()) {
-            val reqString = "{\"method\": \"slim.request\", \"params\": [\"\", [\"titles\", 0, $count, \"album_id:$albumId\", \"sort:tracknum\", \"tags:ta\"]]}"
+            val reqString = "{\"method\": \"slim.request\", \"params\": [\"\", [\"titles\", 0, $count, \"album_id:$albumId\", \"sort:tracknum\", \"tags:ta\"${libraryJson()}]]}"
             val requestBody = reqString.toRequestBody("application/json".toMediaTypeOrNull())
             val res = lmsApi.browseTracks(requestBody)
             val jsonData: String? = res.body()?.string()

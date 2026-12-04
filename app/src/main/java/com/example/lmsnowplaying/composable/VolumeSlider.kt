@@ -71,7 +71,7 @@ fun VolumeSlider() {
         modifier = Modifier
             .alpha(alpha)
             .clip(RoundedCornerShape(20.dp))
-            .background(if (focused) Color.White.copy(alpha = 0.25f) else Color.Transparent)
+            .background(if (focused) focusFill(0.25f) else Color.Transparent)
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 val step = AppConfig.current.volumeStep

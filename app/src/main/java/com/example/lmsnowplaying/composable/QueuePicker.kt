@@ -12,6 +12,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -27,15 +32,21 @@ import kotlinx.coroutines.withContext
 // silently falls back to a random library track if it isn't installed/
 // enabled or didn't change anything.
 @Composable
-fun QueueButton() {
+// focusRequester lets the caller move the focus here; onUp (when given) is run on Up instead of the normal focus move.
+fun QueueButton(focusRequester: FocusRequester? = null, onUp: (() -> Unit)? = null) {
 
     val contextForToast = LocalContext.current.applicationContext
 
-    val buttonFocusRequester = remember { FocusRequester() }
+    val buttonFocusRequester = focusRequester ?: remember { FocusRequester() }
 
     FocusIconButton(
         size = 30.dp,
-        modifier = Modifier.focusRequester(buttonFocusRequester),
+        modifier = Modifier.focusRequester(buttonFocusRequester).onPreviewKeyEvent { e ->
+            if (onUp != null && e.key == Key.DirectionUp) {
+                if (e.type == KeyEventType.KeyDown) onUp()
+                true
+            } else false
+        },
         onClick = {
             val mac = LMS.playerMac
             CoroutineScope(Dispatchers.IO).launch {

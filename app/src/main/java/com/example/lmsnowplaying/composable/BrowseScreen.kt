@@ -193,6 +193,8 @@ fun BrowseScreen() {
     // Entry count reported by lists that load their own data (level it belongs to, count)
     var reportedCount by remember { mutableStateOf<Pair<BrowseLevel, Int>?>(null) }
     val report: (Int) -> Unit = { n -> reportedCount = level to n }
+    // Playlist id and the cover of its first track (shown in the header of the playlist's tracks)
+    var playlistCover by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     // Artist list, kept so going back returns to the same spot without reloading.
     var artists by remember { mutableStateOf<List<BrowseItem>?>(null) }
@@ -340,10 +342,17 @@ fun BrowseScreen() {
         chosenArtist = artist
         go(BrowseLevel.ALBUMS)
     }
+    // Artist whose track gets the focus when the album opens (set when the album was chosen from that artist's list)
+    var albumArtist by remember { mutableStateOf("") }
     val chooseAlbum: (BrowseItem) -> Unit = { album ->
         chosenAlbum = album
+        albumArtist = ""
         selectedTrackId = ""
         go(BrowseLevel.TRACKS)
+    }
+    val chooseArtistAlbum: (BrowseItem) -> Unit = { album ->
+        chooseAlbum(album)
+        albumArtist = chosenArtist?.name ?: ""
     }
     val chooseTrack: (BrowseTrack) -> Unit = { track ->
         actionTrack = track
@@ -402,10 +411,35 @@ fun BrowseScreen() {
                 } else false
             }
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xF2181818))
+            .background(menuBackground(Color(0xF2181818)))
             .padding(8.dp)
     ) {
         Column {
+            // Album cover next to the title and the count while an album's tracks are listed (the track menu shows its own cover)
+            // A full address (stream cover) is used as it is, a cover id gets the server address
+            val headerCover = when (level) {
+                BrowseLevel.TRACKS -> chosenAlbum?.artworkId
+                BrowseLevel.PLAYLIST_TRACKS -> playlistCover?.takeIf { it.first == actionPlaylist?.id }?.second
+                else -> null
+            }?.takeIf { it.isNotBlank() }
+                ?.let { if (it.startsWith("http")) it else "${AppConfig.current.lmsUrl}/music/$it/cover_200x200_o.jpg" }
+            Row(verticalAlignment = Alignment.Top) {
+            if (headerCover != null) {
+                val headerLoader = rememberLmsImageLoader()
+                Box(
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp).size(56.dp).clip(RoundedCornerShape(4.dp))
+                        .background(Color.White.copy(alpha = 0.1f))
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current).data(headerCover).crossfade(true).build(),
+                        imageLoader = headerLoader,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = when (level) {
@@ -519,6 +553,8 @@ fun BrowseScreen() {
                     modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
                 )
             }
+            }
+            }
             if (level == BrowseLevel.MIX && showMixInfo) {
                 Text(
                     stringResource(R.string.mix_info),
@@ -555,6 +591,8 @@ fun BrowseScreen() {
                         artists = null; albumArtists = null; composers = null; years = null
                         genres = null; newAlbums = null; releases = null
                         albums = null; albumsArtistId = ""; yearAlbums = null; genreArtists = null; genreArtistsGenreId = ""
+                        // The last search was made for the previous library: search again when Search is opened
+                        searchJob?.cancel(); searching = false; results = null; lastTerm = ""
                     },
                     onFolders = {
                         folderPath.clear()
@@ -671,7 +709,7 @@ fun BrowseScreen() {
                     selectedTrackId = ""
                     go(BrowseLevel.PLAYLIST_TRACKS)
                 })
-                BrowseLevel.PLAYLIST_TRACKS -> actionPlaylist?.let { PlaylistTracks(it, selectedId = selectedTrackId, onTrack = chooseTrack, onCount = report) }
+                BrowseLevel.PLAYLIST_TRACKS -> actionPlaylist?.let { PlaylistTracks(it, selectedId = selectedTrackId, onTrack = chooseTrack, onCount = report, onCover = { c -> playlistCover = it.id to c }) }
                 BrowseLevel.MUSICIP_MOODS -> MusicIpMoodList(
                     onMood = {
                         chosenMood = it
@@ -794,12 +832,13 @@ fun BrowseScreen() {
                     selectedIndex = selectedAlbumIndex,
                     onSelect = { index ->
                         selectedAlbumIndex = index
-                        albums?.getOrNull(index)?.let { chooseAlbum(it) }
+                        albums?.getOrNull(index)?.let { chooseArtistAlbum(it) }
                     }
                 )
                 BrowseLevel.TRACKS -> TrackList(
                     onCount = report,
                     albumId = chosenAlbum?.id ?: "",
+                    focusArtist = albumArtist,
                     listState = trackListState,
                     selectedTrackId = selectedTrackId,
                     onTrack = chooseTrack,
@@ -1637,10 +1676,15 @@ private fun MusicIpMoodList(onMood: (String) -> Unit, onSettings: () -> Unit) {
 
 // The tracks of one playlist; OK on a track opens its action menu.
 @Composable
-private fun PlaylistTracks(playlist: BrowseItem, selectedId: String, onTrack: (BrowseTrack) -> Unit, onCount: (Int) -> Unit = {}) {
+private fun PlaylistTracks(playlist: BrowseItem, selectedId: String, onTrack: (BrowseTrack) -> Unit, onCount: (Int) -> Unit = {}, onCover: (String) -> Unit = {}) {
     var entries by remember(playlist.id) { mutableStateOf<List<Pair<BrowseTrack, String>>?>(null) }
     LaunchedEffect(playlist.id) { entries = withContext(Dispatchers.IO) { LMS.getPlaylistTracks(playlist.id) } }
-    LaunchedEffect(entries) { entries?.let { onCount(it.size) } }
+    LaunchedEffect(entries) {
+        entries?.let { list ->
+            onCount(list.size)
+            onCover(list.firstOrNull { it.first.coverId.isNotBlank() }?.first?.coverId ?: "")
+        }
+    }
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     // The row of icons above the tracks acts on the whole playlist
@@ -1949,7 +1993,7 @@ private fun TrackDetailList(
                 }
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (focused) Color.White.copy(alpha = 0.25f) else Color.Transparent)
+                    .background(if (focused) focusFill(0.25f) else Color.Transparent)
                     .clickable(interactionSource = interactionSource, indication = null, onClick = { onTrack(track.copy(subtitle = detail)) })
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
@@ -2671,7 +2715,7 @@ private fun SearchPanel(
 
         HintLazyColumn {
             if (results.artists.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.browse_artists)) }
+                item { SectionHeader(stringResource(R.string.browse_artists) + " (${results.artists.size})") }
                 items(shownArtists.size) { i ->
                     // No artist photos available: generic round placeholder
                     ThumbRow(shownArtists[i].name, imageUrl = null, placeholder = Icons.Filled.Person,
@@ -2687,7 +2731,7 @@ private fun SearchPanel(
                 }
             }
             if (results.albums.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.browse_albums)) }
+                item { SectionHeader(stringResource(R.string.browse_albums) + " (${results.albums.size})") }
                 items(results.albums.size) { i ->
                     ThumbRow(results.albums[i].name, imageUrl = coverUrl(results.albums[i].artworkId),
                         placeholder = Icons.Outlined.MusicNote, round = false, imageLoader = imageLoader,
@@ -2697,7 +2741,7 @@ private fun SearchPanel(
                 }
             }
             if (results.tracks.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.browse_tracks)) }
+                item { SectionHeader(stringResource(R.string.browse_tracks) + " (${results.tracks.size})") }
                 items(results.tracks.size) { i ->
                     ThumbRow(results.tracks[i].let { if (it.trackNum > 0) "${it.trackNum} • ${it.title}" else it.title }, imageUrl = coverUrl(results.tracks[i].coverId),
                         placeholder = Icons.Outlined.MusicNote, round = false, imageLoader = imageLoader,
@@ -2783,7 +2827,7 @@ internal fun ThumbRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(if (focused) Color.White.copy(alpha = 0.25f) else Color.Transparent)
+            .background(if (focused) focusFill(0.25f) else Color.Transparent)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
@@ -3205,7 +3249,7 @@ private fun ReleasesSortList(onChanged: () -> Unit, onDone: () -> Unit) {
 }
 
 @Composable
-private fun TrackList(albumId: String, listState: LazyListState, selectedTrackId: String, onTrack: (BrowseTrack) -> Unit, onCount: (Int) -> Unit = {}) {
+private fun TrackList(albumId: String, focusArtist: String, listState: LazyListState, selectedTrackId: String, onTrack: (BrowseTrack) -> Unit, onCount: (Int) -> Unit = {}) {
     var tracks by remember(albumId) { mutableStateOf<List<BrowseTrack>?>(null) }
     LaunchedEffect(albumId) {
         if (albumId.isNotBlank()) {
@@ -3240,9 +3284,12 @@ private fun TrackList(albumId: String, listState: LazyListState, selectedTrackId
     val firstFocus = remember { FocusRequester() }
     val selectedFocus = remember { FocusRequester() }
     val selectedIndex = list.indexOfFirst { it.id == selectedTrackId }
+    // Opened from an artist: the focus starts on that artist's first track (differs from the first row on albums with various artists)
+    val artistIndex = if (focusArtist.isBlank()) -1 else list.indexOfFirst { it.subtitle.equals(focusArtist, ignoreCase = true) }
+    val targetIndex = if (selectedIndex >= 0) selectedIndex else if (artistIndex > 0) artistIndex else -1
     LaunchedEffect(list) {
-        if (selectedIndex >= 0) {
-            listState.scrollToItem(selectedIndex)
+        if (targetIndex >= 0) {
+            listState.scrollToItem(targetIndex)
             try { selectedFocus.requestFocus() } catch (_: Exception) { }
         } else {
             listState.scrollToItem(0)
@@ -3274,7 +3321,7 @@ private fun TrackList(albumId: String, listState: LazyListState, selectedTrackId
                     text = if (track.trackNum > 0) "${track.trackNum}. ${track.title}" else track.title,
                     subtitle = track.subtitle,
                     onClick = { onTrack(track) },
-                    modifier = if (index == selectedIndex) Modifier.focusRequester(selectedFocus) else Modifier,
+                    modifier = if (index == targetIndex) Modifier.focusRequester(selectedFocus) else Modifier,
                 )
             }
         }
@@ -3384,7 +3431,7 @@ internal fun IconActionRow(
                         }
                         .size(buttonSize)
                         .clip(CircleShape)
-                        .background(if (focused) Color.White.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.08f))
+                        .background(if (focused) focusFill(0.3f) else Color.White.copy(alpha = 0.08f))
                         .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
                 ) {
                     Icon(imageVector = icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(iconSize))
@@ -3411,7 +3458,7 @@ private fun BrowseRow(text: String, onClick: () -> Unit, modifier: Modifier = Mo
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(if (focused) Color.White.copy(alpha = 0.25f) else Color.Transparent)
+            .background(if (focused) focusFill(0.25f) else Color.Transparent)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = if (subtitle.isNotEmpty()) 4.dp else 10.dp)
     ) {
@@ -3448,7 +3495,7 @@ private fun SliderRow(label: String, value: Int, min: Int, max: Int, valueText: 
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(if (focused) Color.White.copy(alpha = 0.25f) else Color.Transparent)
+            .background(if (focused) focusFill(0.25f) else Color.Transparent)
             .focusable(interactionSource = interactionSource)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -184,14 +189,17 @@ fun QueuePanel() {
                 } else false
             }
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xF2181818))
+            .background(menuBackground(Color(0xF2181818)))
             .padding(8.dp)
     ) {
         Column {
             val q = queue
             val sel = selected
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                if (sel != null && !naming && !pickPlayer) {
+                    // Menu of one track: cover, title and artist on two rows
+                    QueueTrackHeader(sel, Modifier.padding(start = 4.dp, bottom = 8.dp).weight(1f))
+                } else Text(
                     text = if (naming) stringResource(R.string.queue_save) else if (pickPlayer) stringResource(R.string.queue_move_title) else sel?.title ?: if (q == null) stringResource(R.string.queue_title) else stringResource(R.string.queue_title_count, q.tracks.size),
                     color = Color.White,
                     fontSize = 16.sp,
@@ -255,7 +263,7 @@ fun QueuePanel() {
                         modifier = Modifier
                             .width(560.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xF2181818))
+                            .background(menuBackground(Color(0xF2181818)))
                             .padding(8.dp)
                     ) {
                         Text(
@@ -320,6 +328,25 @@ fun QueuePanel() {
                             }
                             Unit
                         }),
+                    ) + if (sel.albumId.isBlank()) emptyList() else listOf(
+                        // The whole album of this track: play it now, or add it to the end of the queue
+                        Triple(ActionPlayAlbumIcon, stringResource(R.string.queue_play_album), {
+                            lastOpened = null
+                            scope.launch {
+                                withContext(Dispatchers.IO) { LMS.playlistControl("load", albumId = sel.albumId) }
+                                selected = null
+                                queue = withContext(Dispatchers.IO) { LMS.getQueue() }
+                            }
+                            Unit
+                        }),
+                        Triple(ActionAddAlbumIcon, stringResource(R.string.queue_add_album), {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { LMS.playlistControl("add", albumId = sel.albumId) }
+                                selected = null
+                                queue = withContext(Dispatchers.IO) { LMS.getQueue() }
+                            }
+                            Unit
+                        }),
                     ),
                     actionFocus,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -343,16 +370,9 @@ fun QueuePanel() {
                     itemsIndexed(q.tracks) { rowIndex, track ->
                         val isCurrent = track.absoluteIndex == q.currentIndex
                         val label = if (track.artist.isNotBlank()) "${track.title} – ${track.artist}" else track.title
-                        // Streams have a made-up numeric cover id with no picture behind it
-                        val realCover = track.coverId.isNotBlank() && track.coverId.toLongOrNull() == null
                         ThumbRow(
                             text = (if (isCurrent) "▶ " else "") + label,
-                            imageUrl = when {
-                                realCover -> coverUrl(track.coverId)
-                                track.artworkUrl.startsWith("http") -> track.artworkUrl
-                                track.artworkUrl.isNotBlank() -> "${AppConfig.current.lmsUrl}/" + track.artworkUrl.trimStart('/')
-                                else -> null
-                            },
+                            imageUrl = queueTrackImageUrl(track),
                             placeholder = Icons.Outlined.MusicNote,
                             round = false,
                             imageLoader = imageLoader,
@@ -362,6 +382,51 @@ fun QueuePanel() {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+// Cover address of a queue track; streams have a made-up numeric cover id with no picture behind it
+private fun queueTrackImageUrl(track: QueueTrack): String? {
+    val realCover = track.coverId.isNotBlank() && track.coverId.toLongOrNull() == null
+    return when {
+        realCover -> coverUrl(track.coverId)
+        track.artworkUrl.startsWith("http") -> track.artworkUrl
+        track.artworkUrl.isNotBlank() -> "${AppConfig.current.lmsUrl}/" + track.artworkUrl.trimStart('/')
+        else -> null
+    }
+}
+
+// Head of the menu of one queue track: cover, then title with the artist below it
+@Composable
+private fun QueueTrackHeader(track: QueueTrack, modifier: Modifier = Modifier) {
+    val imageLoader = rememberLmsImageLoader()
+    val context = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.1f))
+        ) {
+            Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(24.dp))
+            val url = queueTrackImageUrl(track)
+            if (url != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context).data(url).crossfade(true).build(),
+                    imageLoader = imageLoader,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        Column(modifier = Modifier.padding(start = 10.dp)) {
+            Text(track.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (track.artist.isNotBlank()) {
+                Text(track.artist, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (track.album.isNotBlank()) {
+                Text(track.album, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -381,7 +446,7 @@ private fun QueueRow(text: String, current: Boolean, modifier: Modifier, onClick
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(if (focused) Color.White.copy(alpha = 0.25f) else Color.Transparent)
+            .background(if (focused) focusFill(0.25f) else Color.Transparent)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     )
@@ -396,7 +461,7 @@ private fun QueueMoveButton(text: String, modifier: Modifier, onBack: () -> Unit
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(if (focused) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f))
+            .background(if (focused) focusFill(0.25f) else Color.White.copy(alpha = 0.08f))
             .onKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && (e.key == Key.DirectionLeft || e.key == Key.DirectionDown)) {
                     onBack()

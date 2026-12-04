@@ -2,6 +2,7 @@ package com.example.lmsnowplaying.composable
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
@@ -114,7 +115,7 @@ fun UpdateDialog(release: UpdateChecker.Release, currentVersion: String, onDismi
             modifier = Modifier
                 .width(520.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xEE222222))
+                .background(menuBackground(Color(0xEE222222)))
                 .padding(24.dp)
         ) {
             Text(
@@ -140,27 +141,29 @@ fun UpdateDialog(release: UpdateChecker.Release, currentVersion: String, onDismi
             }
             Row(modifier = Modifier.padding(top = 20.dp)) {
                 if (hasApk) {
-                    TextButton(
-                        onClick = startInstall,
-                        interactionSource = installSource,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .focusRequester(installRequester)
                             .onFocusChanged { installHas = it.isFocused }
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (installFocused) Color.White.copy(alpha = 0.3f) else Color.Transparent)
+                            .background(if (installFocused) focusFill(0.3f) else Color.Transparent)
+                            .clickable(interactionSource = installSource, indication = null, onClick = startInstall)
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
                     ) {
                         Text(stringResource(R.string.update_install), color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                TextButton(
-                    onClick = close,
-                    interactionSource = laterSource,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .padding(start = 12.dp)
                         .focusRequester(laterRequester)
                         .onFocusChanged { laterHas = it.isFocused }
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (laterFocused) Color.White.copy(alpha = 0.3f) else Color.Transparent)
+                        .background(if (laterFocused) focusFill(0.3f) else Color.Transparent)
+                        .clickable(interactionSource = laterSource, indication = null, onClick = close)
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
                 ) {
                     Text(stringResource(R.string.update_later), color = Color.White, fontWeight = FontWeight.SemiBold)
                 }

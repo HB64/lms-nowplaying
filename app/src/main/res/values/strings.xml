@@ -32,6 +32,10 @@
     <string name="default_player_info">OK picks the default player. D-pad right shows or hides a player in the ⋮ menu (☑ = shown); hidden players stay active, they are just not listed. “Only control default” limits the app to the default player.</string>
     <string name="settings_track_info_button">Track info button</string>
     <string name="settings_track_info">Track info</string>
+    <string name="settings_cover_color">Cover colour theme</string>
+    <string name="settings_info_open">Open info with</string>
+    <string name="settings_info_button">Button</string>
+    <string name="settings_info_title">Title</string>
     <string name="settings_by_from">“by” and “from”</string>
     <string name="settings_np_view">Now playing settings</string>
     <string name="settings_player">Player settings</string>
@@ -108,6 +112,7 @@
     <string name="browse_count_items">%1$d items</string>
     <string name="browse_count_tracks">%1$d tracks</string>
     <string name="browse_count_playlists">%1$d playlists</string>
+    <string name="menu_library">Library…</string>
     <string name="browse_library_all">All</string>
     <string name="browse_search">Search</string>
     <string name="browse_genres">Genres</string>
@@ -235,6 +240,8 @@
     <string name="queue_save_server_failed">Not saved: Lyrion is probably scanning. Try again later.</string>
     <string name="queue_save_failed">Could not save the queue</string>
     <string name="queue_remove">Remove from queue</string>
+    <string name="queue_play_album">Play album</string>
+    <string name="queue_add_album">Add album to end</string>
     <string name="queue_empty">The queue is empty</string>
     <string name="replace_via">Next track replaced via %1$s</string>
     <string name="replace_random">Next track replaced</string>

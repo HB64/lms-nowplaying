@@ -32,6 +32,10 @@
     <string name="default_player_info">OK kiest de standaardspeler. D-pad rechts toont of verbergt een speler in het ⋮-menu (☑ = zichtbaar); verborgen spelers blijven actief, ze staan alleen niet in de lijst. “Alleen standaardspeler bedienen” beperkt de app tot de standaardspeler.</string>
     <string name="settings_track_info_button">Trackinfo-knop</string>
     <string name="settings_track_info">Trackinfo</string>
+    <string name="settings_cover_color">Hoeskleur-thema</string>
+    <string name="settings_info_open">Info openen met</string>
+    <string name="settings_info_button">Knop</string>
+    <string name="settings_info_title">Titel</string>
     <string name="settings_by_from">“door” en “van”</string>
     <string name="settings_np_view">Now playing-instellingen</string>
     <string name="settings_player">Spelerinstellingen</string>
@@ -108,6 +112,7 @@
     <string name="browse_count_items">%1$d items</string>
     <string name="browse_count_tracks">%1$d nummers</string>
     <string name="browse_count_playlists">%1$d afspeellijsten</string>
+    <string name="menu_library">Bibliotheek…</string>
     <string name="browse_library_all">Alle</string>
     <string name="browse_search">Zoeken</string>
     <string name="browse_genres">Genres</string>
@@ -235,6 +240,8 @@
     <string name="queue_save_server_failed">Niet opgeslagen: Lyrion is waarschijnlijk aan het scannen. Probeer het later opnieuw.</string>
     <string name="queue_save_failed">Wachtlijst opslaan is niet gelukt</string>
     <string name="queue_remove">Verwijderen uit wachtrij</string>
+    <string name="queue_play_album">Album afspelen</string>
+    <string name="queue_add_album">Album achteraan toevoegen</string>
     <string name="queue_empty">De wachtrij is leeg</string>
     <string name="replace_via">Volgende vervangen via %1$s</string>
     <string name="replace_random">Volgende track vervangen</string>

@@ -1,5 +1,7 @@
 package com.example.lmsnowplaying
 
+import com.example.lmsnowplaying.composable.focusFill
+import com.example.lmsnowplaying.composable.menuBackground
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -82,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lmsnowplaying.composable.BackgroundMenuIcon
 import com.example.lmsnowplaying.composable.FilmstripIcon
+import com.example.lmsnowplaying.composable.HintLazyColumn
 import com.example.lmsnowplaying.composable.MyMusicIcon
 import com.example.lmsnowplaying.composable.PowerIcon
 import com.example.lmsnowplaying.composable.ServerIcon
@@ -161,6 +165,8 @@ fun SettingsScreen(
     var showVolumeSlider by remember { mutableStateOf(initial.showVolumeSlider) }
     var showTrackInfoLine by remember { mutableStateOf(initial.showTrackInfoLine) }
     var showByFrom by remember { mutableStateOf(initial.showByFrom) }
+    var titleInfo by remember { mutableStateOf(initial.titleInfo) }
+    var coverColor by remember { mutableStateOf(initial.coverColor) }
     var npTextStep by remember { mutableStateOf(initial.npTextStep) }
     var npCoverStep by remember { mutableStateOf(initial.npCoverStep) }
     var localPlayerDeviceVolume by remember { mutableStateOf(initial.localPlayerDeviceVolume) }
@@ -193,6 +199,21 @@ fun SettingsScreen(
     var popupIndex by remember { mutableStateOf(0) }
     // Row of the Player settings page to return to when a list opened from it closes (-1: none).
     var playerSetReturn by remember { mutableStateOf(-1) }
+    // Server library per player: the libraries (id to name), each player's current one (null while loading) and the players listed
+    var libs by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var libOf by remember { mutableStateOf<Map<String, String>?>(null) }
+    var libPlayers by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    // The player whose library list is open; OK on a player opens its list, on a library writes it to the server at once
+    var libMac by remember { mutableStateOf("") }
+    val openLibraryChoice: (Int) -> Unit = { i ->
+        val pl = libPlayers.getOrNull(i)
+        val map = libOf
+        if (pl != null && map != null) {
+            libMac = pl.second
+            popupIndex = (listOf("") + libs.map { it.first }).indexOf(map[pl.second] ?: "").coerceAtLeast(0)
+            popup = "library"
+        }
+    }
     // Default-player menu: -1 = the ⓘ button next to the title; the text shows after OK on it.
     var defInfoShown by remember { mutableStateOf(false) }
     // My Music items: same idea, -1 = the ⓘ button next to the title
@@ -286,6 +307,8 @@ fun SettingsScreen(
             showVolumeSlider = showVolumeSlider,
             showTrackInfoLine = showTrackInfoLine,
             showByFrom = showByFrom,
+            titleInfo = titleInfo,
+            coverColor = coverColor,
             npTextStep = npTextStep,
             npCoverStep = npCoverStep,
             localPlayerDeviceVolume = localPlayerDeviceVolume && localPlayerApp != SettingsRepository.LOCAL_PLAYER_NONE,
@@ -425,9 +448,19 @@ fun SettingsScreen(
         else if (popup == "motion") { popup = "npview"; popupIndex = 1 }
         else if (popup == "vol") { popup = "npview"; popupIndex = 6 }
         else if (popup == "seek") { popup = "npview"; popupIndex = 7 }
+        else if (popup == "library") { popup = "libplayer"; popupIndex = libPlayers.indexOfFirst { it.second == libMac }.coerceAtLeast(0) }
         else if (popup.isNotEmpty()) popup = "" else { commitServers(); screen = "list" }
     }
     LaunchedEffect(popup) {
+        if (popup == "libplayer") {
+            libOf = null
+            val macs = libPlayers.map { it.second }
+            val (loaded, map) = withContext(Dispatchers.IO) {
+                (LMS.getLibraries() ?: emptyList()).map { it.id to it.name } to macs.associateWith { LMS.getServerLibrary(it) }
+            }
+            libs = loaded
+            libOf = map
+        }
         if (popup.isEmpty() && playerSetReturn >= 0) { popupIndex = playerSetReturn; playerSetReturn = -1; popup = "playerset" }
     }
 
@@ -442,6 +475,20 @@ fun SettingsScreen(
                 val visible = defListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
                 if (popupIndex < first) defListState.scrollToItem(popupIndex)
                 else if (popupIndex > first + visible - 1) defListState.scrollToItem(popupIndex - visible + 1)
+            }
+        }
+    }
+
+    // Same for the per-player library lists (player list and library choice).
+    val libListState = rememberLazyListState()
+    LaunchedEffect(popupIndex, popup) {
+        if (popup == "libplayer" || popup == "library") {
+            val n = if (popup == "library") libs.size + 1 else libPlayers.size
+            if (popupIndex in 0 until n) {
+                val first = libListState.firstVisibleItemIndex
+                val visible = libListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                if (popupIndex < first) libListState.scrollToItem(popupIndex)
+                else if (popupIndex > first + visible - 1) libListState.scrollToItem(popupIndex - visible + 1)
             }
         }
     }
@@ -500,7 +547,7 @@ fun SettingsScreen(
                         .align(Alignment.Center)
                         .width(560.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xE6222222))
+                        .background(menuBackground(Color(0xE6222222)))
                         .padding(vertical = 8.dp)
                         .focusRequester(rootFocus)
                         .onFocusChanged { rootHasFocus = it.isFocused }
@@ -518,8 +565,10 @@ fun SettingsScreen(
                                     "defplayer" -> defPlayers.size + 2
                                     "mymusic" -> myMusicIds.size
                                     "syncmenu" -> 2
-                                    "npview" -> 8
-                                    "playerset" -> if (hasCancel) 5 else 1
+                                    "npview" -> 10
+                                    "playerset" -> if (hasCancel) 6 else 1
+                                    "library" -> libs.size + 1
+                                    "libplayer" -> libPlayers.size.coerceAtLeast(1)
                                     "syncpick" -> syncCands.size.coerceAtLeast(1)
                                     "syncset" -> LMS.syncPrefNames.size
                                     "about" -> aboutLines.size.coerceAtLeast(1)
@@ -594,6 +643,10 @@ fun SettingsScreen(
                                     event.key == Key.DirectionLeft && popup == "seek" -> { popup = "npview"; popupIndex = 7 }
                                     event.key == Key.DirectionLeft && popup == "mymusic" -> { orderGrab = false; popup = "" }
                                     event.key == Key.DirectionLeft && popup == "defplayer" -> popup = ""
+                                    event.key == Key.DirectionLeft && popup == "library" -> {
+                                        popup = "libplayer"; popupIndex = libPlayers.indexOfFirst { it.second == libMac }.coerceAtLeast(0)
+                                    }
+                                    event.key == Key.DirectionLeft && popup == "libplayer" -> popup = ""
                                     event.key == Key.DirectionLeft && popup == "player" -> popup = ""
                                     isOk -> when (popup) {
                                         "bg" -> { backgroundStyle = bgValues[popupIndex]; popup = "npview"; popupIndex = 0; persist() }
@@ -623,8 +676,25 @@ fun SettingsScreen(
                                                 popup = "defplayer"
                                             }
                                             2 -> if (playerOk()) { playerSetReturn = 2; popupIndex = 0; popup = "syncmenu" }
-                                            3 -> { standbyOnExit = !standbyOnExit; persist() }
-                                            4 -> { powerOffOnSwitch = !powerOffOnSwitch; persist() }
+                                            3 -> {
+                                                libPlayers = LMS.players.filter { it.second !in hiddenPlayers }
+                                                if (libPlayers.isNotEmpty()) {
+                                                    playerSetReturn = 3
+                                                    popupIndex = libPlayers.indexOfFirst { it.second == LMS.playerMac }.coerceAtLeast(0)
+                                                    popup = "libplayer"
+                                                }
+                                            }
+                                            4 -> { standbyOnExit = !standbyOnExit; persist() }
+                                            5 -> { powerOffOnSwitch = !powerOffOnSwitch; persist() }
+                                        }
+                                        "libplayer" -> openLibraryChoice(popupIndex)
+                                        "library" -> {
+                                            val id = if (popupIndex == 0) "" else libs[popupIndex - 1].first
+                                            val mac = libMac
+                                            libOf = (libOf ?: emptyMap()) + (mac to id)
+                                            scope.launch(Dispatchers.IO) { LMS.setServerLibrary(mac, id) }
+                                            popup = "libplayer"
+                                            popupIndex = libPlayers.indexOfFirst { it.second == mac }.coerceAtLeast(0)
                                         }
                                         "npview" -> when (popupIndex) {
                                             0 -> { popupIndex = bgValues.indexOf(backgroundStyle).coerceAtLeast(0); popup = "bg" }
@@ -633,6 +703,8 @@ fun SettingsScreen(
                                             5 -> { showTrackInfoLine = !showTrackInfoLine; persist() }
                                             6 -> { popupIndex = volValues.indexOf(volumeStep).coerceAtLeast(0); popup = "vol" }
                                             7 -> { popupIndex = seekValues.indexOf(seekStep).coerceAtLeast(0); popup = "seek" }
+                                            8 -> { titleInfo = !titleInfo; persist() }
+                                            9 -> { coverColor = !coverColor; persist() }
                                         }
                                         "defplayer" -> {
                                             if (popupIndex == -1) {
@@ -814,6 +886,8 @@ fun SettingsScreen(
                                 item { SRow("${stringResource(R.string.settings_track_info)}: ${if (showTrackInfoLine) onLabel else offLabel}", null, popupIndex == 5) }
                                 item { SRow("${stringResource(R.string.menu_volume_step_prefix)}: $volumeStep%", VolumeIcon, popupIndex == 6) }
                                 item { SRow("${stringResource(R.string.menu_seek_step_prefix)}: $seekStep s", Icons.Filled.FastForward, popupIndex == 7) }
+                                item { SRow("${stringResource(R.string.settings_info_open)}: ${stringResource(if (titleInfo) R.string.settings_info_title else R.string.settings_info_button)}", Icons.Outlined.Info, popupIndex == 8) }
+                                item { SRow("${stringResource(R.string.settings_cover_color)}: ${if (coverColor) onLabel else offLabel}", null, popupIndex == 9) }
                             }
                         }
                         "playerset" -> {
@@ -826,8 +900,42 @@ fun SettingsScreen(
                             if (hasCancel) {
                                 SRow("${stringResource(R.string.menu_default_player_prefix)}: ${defaultPlayerName.ifBlank { lastUsedLabel }}", Icons.Filled.Check, popupIndex == 1)
                                 SRow(stringResource(R.string.menu_sync), Icons.Outlined.Link, popupIndex == 2, dim = !playerOk())
-                                SRow("${stringResource(R.string.menu_standby_prefix)}: ${if (standbyOnExit) onLabel else offLabel}", PowerIcon, popupIndex == 3)
-                                SRow("${stringResource(R.string.settings_power_off_on_switch)}: ${if (powerOffOnSwitch) onLabel else offLabel}", PowerIcon, popupIndex == 4)
+                                SRow(stringResource(R.string.menu_library), Icons.Filled.LibraryMusic, popupIndex == 3, dim = LMS.players.isEmpty())
+                                SRow("${stringResource(R.string.menu_standby_prefix)}: ${if (standbyOnExit) onLabel else offLabel}", PowerIcon, popupIndex == 4)
+                                SRow("${stringResource(R.string.settings_power_off_on_switch)}: ${if (powerOffOnSwitch) onLabel else offLabel}", PowerIcon, popupIndex == 5)
+                            }
+                        }
+                        "libplayer" -> {
+                            SRow(stringResource(R.string.browse_library, "").trimEnd(':', ' '), Icons.Filled.LibraryMusic, false, bold = true)
+                            val map = libOf
+                            val allLabel = stringResource(R.string.browse_library_all)
+                            HintLazyColumn(Modifier.heightIn(max = DEF_ROW_HEIGHT * DEF_ROWS_VISIBLE), libListState) {
+                                items(libPlayers.size) { i ->
+                                    val pl = libPlayers[i]
+                                    val lib = map?.get(pl.second)
+                                    val libName = when {
+                                        map == null -> ""
+                                        lib.isNullOrBlank() -> allLabel
+                                        else -> libs.firstOrNull { it.first == lib }?.second ?: lib
+                                    }
+                                    Box(Modifier.fillMaxWidth().height(DEF_ROW_HEIGHT), contentAlignment = Alignment.CenterStart) {
+                                        SRow(if (libName.isEmpty()) pl.first else pl.first + " · " + libName, null, popupIndex == i)
+                                    }
+                                }
+                            }
+                        }
+                        "library" -> {
+                            SRow(stringResource(R.string.browse_library, "").trimEnd(':', ' '), Icons.Filled.LibraryMusic, false, bold = true)
+                            SRow(libPlayers.firstOrNull { it.second == libMac }?.first ?: "", null, false, dim = true)
+                            val current = libOf?.get(libMac) ?: ""
+                            val choices = listOf("" to stringResource(R.string.browse_library_all)) + libs
+                            HintLazyColumn(Modifier.heightIn(max = DEF_ROW_HEIGHT * DEF_ROWS_VISIBLE), libListState) {
+                                items(choices.size) { i ->
+                                    val l = choices[i]
+                                    Box(Modifier.fillMaxWidth().height(DEF_ROW_HEIGHT), contentAlignment = Alignment.CenterStart) {
+                                        SRow((if (current == l.first) "●  " else "○  ") + l.second, null, popupIndex == i)
+                                    }
+                                }
                             }
                         }
                         "about" -> {
@@ -1069,7 +1177,7 @@ fun SettingsScreen(
                         .align(Alignment.Center)
                         .width(560.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xE6222222))
+                        .background(menuBackground(Color(0xE6222222)))
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1276,7 +1384,7 @@ private fun FocusButton(text: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (focused) Color.White.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.08f))
+            .background(if (focused) focusFill(0.3f) else Color.White.copy(alpha = 0.08f))
             .border(1.dp, Color.White.copy(alpha = if (focused) 0.9f else 0.5f), RoundedCornerShape(8.dp))
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(vertical = 10.dp)
@@ -1293,7 +1401,7 @@ private fun FocusRow(text: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (focused) Color.White.copy(alpha = 0.3f) else Color.Transparent)
+            .background(if (focused) focusFill(0.3f) else Color.Transparent)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {

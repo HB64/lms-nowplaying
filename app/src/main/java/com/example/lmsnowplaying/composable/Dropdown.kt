@@ -311,7 +311,7 @@ fun MyUI() {
                     .offset(y = 28.dp)
                     .width(280.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xE6222222))
+                    .background(menuBackground(Color(0xE6222222)))
                     .padding(vertical = 8.dp)
                     .focusRequester(menuFocusRequester)
                     .onFocusChanged { menuHasFocus = it.isFocused }
@@ -500,7 +500,7 @@ fun MyUI() {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(PLAYER_ROW_HEIGHT)
-                                .background(if (playerIndex == itemIndex) Color.White.copy(alpha = 0.3f) else Color.Transparent)
+                                .background(if (playerIndex == itemIndex) focusFill(0.3f) else Color.Transparent)
                                 .padding(horizontal = 16.dp)
                         ) {
                             Icon(
@@ -561,7 +561,7 @@ fun MyUI() {
                                     modifier = Modifier
                                         .padding(start = 8.dp)
                                         .size(28.dp)
-                                        .background(if (iconFocused) Color.White.copy(alpha = 0.35f) else Color.Transparent, CircleShape)
+                                        .background(if (iconFocused) focusFill(0.35f) else Color.Transparent, CircleShape)
                                 ) {
                                     Icon(
                                         imageVector = PowerIcon,
@@ -625,7 +625,7 @@ fun MyUI() {
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(28.dp)
-                                        .background(if (iconFocused) Color.White.copy(alpha = 0.35f) else Color.Transparent, CircleShape)
+                                        .background(if (iconFocused) focusFill(0.35f) else Color.Transparent, CircleShape)
                                 ) {
                                     Icon(
                                         imageVector = PowerIcon,
@@ -680,7 +680,7 @@ private fun MenuRow(text: String, icon: androidx.compose.ui.graphics.vector.Imag
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (highlighted) Color.White.copy(alpha = 0.3f) else Color.Transparent)
+            .background(if (highlighted) focusFill(0.3f) else Color.Transparent)
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         if (icon != null) {

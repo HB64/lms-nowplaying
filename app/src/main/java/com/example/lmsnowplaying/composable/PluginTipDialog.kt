@@ -2,6 +2,7 @@ package com.example.lmsnowplaying.composable
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
@@ -98,7 +99,7 @@ fun PluginTipDialog(
             modifier = Modifier
                 .width(520.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xEE222222))
+                .background(menuBackground(Color(0xEE222222)))
                 .padding(24.dp)
         ) {
             Text(
@@ -113,15 +114,16 @@ fun PluginTipDialog(
                 fontSize = 15.sp,
                 modifier = Modifier.padding(top = 12.dp),
             )
-            TextButton(
-                onClick = onDismiss,
-                interactionSource = okInteractionSource,
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .padding(top = 20.dp)
                     .focusRequester(okFocusRequester)
                     .onFocusChanged { okHasFocus = it.isFocused }
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (okFocused) Color.White.copy(alpha = 0.3f) else Color.Transparent)
+                    .background(if (okFocused) focusFill(0.3f) else Color.Transparent)
+                    .clickable(interactionSource = okInteractionSource, indication = null, onClick = onDismiss)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 Text(
                     text = stringResource(okRes),

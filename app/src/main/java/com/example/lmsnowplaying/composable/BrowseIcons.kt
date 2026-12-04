@@ -8,6 +8,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 val ActionPlayIcon: ImageVector by lazy { mdiIcon("Play", "M8,5.14V19.14L19,12.14L8,5.14Z") }
 val ActionNextIcon: ImageVector by lazy { mdiIcon("SkipNext", "M16,18H18V6H16M6,18L14.5,12L6,6V18Z") }
 val ActionAddIcon: ImageVector by lazy { mdiIcon("Plus", "M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z") }
+// Whole album: play it now (playlist-play) and add it to the end of the queue (playlist-plus)
+val ActionPlayAlbumIcon: ImageVector by lazy { mdiIcon("PlaylistPlay", "M19,9H2V11H19V9M19,5H2V7H19V5M2,15H15V13H2V15M17,13V19L22,16L17,13Z") }
+val ActionAddAlbumIcon: ImageVector by lazy { mdiIcon("PlaylistPlus", "M3,16H11V14H3M18,14V10H16V14H12V16H16V20H18V16H22V14M14,6H3V8H14M14,10H3V12H14V10Z") }
 // Remove from the queue (Material Design Icons: delete)
 val ActionDeleteIcon: ImageVector by lazy { mdiIcon("Delete", "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z") }
 // Move the queue to another player (Material Design Icons: swap-horizontal)

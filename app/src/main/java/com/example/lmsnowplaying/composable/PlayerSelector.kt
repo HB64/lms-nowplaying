@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lmsnowplaying.network.logitechmediaserver.LMS
+import com.example.lmsnowplaying.settings.AppConfig
 import com.example.lmsnowplaying.settings.NavState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -86,7 +87,7 @@ fun PlayerSelector(pn: String){
             }
         }
         // Info view (artist, album, lyrics), just left of the ⋮ menu
-        FocusIconButton(
+        if (!AppConfig.current.titleInfo) FocusIconButton(
             onClick = {
                 NavState.showBrowse = false
                 NavState.showQueue = false

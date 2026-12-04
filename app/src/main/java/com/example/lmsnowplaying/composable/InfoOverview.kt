@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +49,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -57,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lmsnowplaying.GetAlbumArt
@@ -132,11 +136,15 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     var albumSel by remember(artist) { mutableStateOf(-1) }
     var menuIdx by remember(artist) { mutableStateOf(-1) }
     BackHandler(enabled = menuIdx >= 0) { menuIdx = -1 }
+    val enterHeld = remember { BooleanArray(1) }
+    // Back that closed the menu: its key up must not reach the activity (it would close the info view too)
+    val backHeld = remember { BooleanArray(1) }
     // Where the album list (tab 0) and the track list (tab 1) start and end in their scrolled content:
     // [albums top, albums end, tracks top, tracks end]. Down picks an item as soon as the list is on screen.
     val anchors = remember { IntArray(4) }
     val stepPx = with(LocalDensity.current) { 90.dp.toPx() }
-    LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Exception) { } }
+    // Also when the menu closes: its icons had the focus
+    LaunchedEffect(menuIdx >= 0) { if (menuIdx < 0) try { focus.requestFocus() } catch (_: Exception) { } }
 
     val none = stringResource(R.string.info_overview_none)
     val loading = stringResource(R.string.common_loading)
@@ -147,13 +155,25 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
         stringResource(R.string.info_tab_lyrics),
     )
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF121212))
+            .background(menuBackground(Color(0xFF121212)))
             .focusRequester(focus)
             .focusable()
             .onPreviewKeyEvent { e ->
+                if (e.key == Key.Back && backHeld[0]) {
+                    if (e.type == KeyEventType.KeyUp) backHeld[0] = false
+                    return@onPreviewKeyEvent true
+                }
+                // The OK press that opened the menu must not also press the first icon (repeat / key up)
+                val isEnter = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                if (enterHeld[0] && isEnter) {
+                    if (e.type == KeyEventType.KeyUp) enterHeld[0] = false
+                    return@onPreviewKeyEvent true
+                }
+                // While the menu is open it handles the keys itself
+                if (menuIdx >= 0) return@onPreviewKeyEvent false
                 val albumItems = albums.orEmpty()
                 val trackItems = tracks.orEmpty()
                 val size = when (active) { 0 -> albumItems.size; 1 -> trackItems.size; else -> 0 }
@@ -161,34 +181,8 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                 val enter = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                 val dpad = e.key == Key.DirectionLeft || e.key == Key.DirectionRight ||
                     e.key == Key.DirectionUp || e.key == Key.DirectionDown
-                val back = e.key == Key.Back && menuIdx >= 0
-                if (!dpad && !back && !(enter && onList && albumSel >= 0)) return@onPreviewKeyEvent false
+                if (!dpad && !(enter && onList && albumSel >= 0)) return@onPreviewKeyEvent false
                 if (e.type == KeyEventType.KeyDown) {
-                    if (menuIdx >= 0) {
-                        // Action menu under the picked album
-                        when {
-                            // Up from the first action, Left, Right and Back go back to the picked album
-                            back || e.key == Key.DirectionLeft || e.key == Key.DirectionRight -> menuIdx = -1
-                            e.key == Key.DirectionUp -> menuIdx = if (menuIdx == 0) -1 else menuIdx - 1
-                            e.key == Key.DirectionDown -> menuIdx = (menuIdx + 1).coerceAtMost(if (active == 1) 3 else 2)
-                            enter -> {
-                                val cmd = listOf("load", "insert", "add", "load")[menuIdx]
-                                // On the release tab the fourth action plays the whole album
-                                val isAlbum = active == 0 || menuIdx == 3
-                                val msg = if (isAlbum) listOf(R.string.folder_album_playing, R.string.info_album_next, R.string.folder_album_added, R.string.folder_album_playing)[menuIdx]
-                                    else listOf(R.string.track_playing, R.string.track_next, R.string.track_added)[menuIdx]
-                                val id = if (active == 0) albumItems[albumSel].id else if (menuIdx == 3) albumId.orEmpty() else trackItems[albumSel].id
-                                menuIdx = -1
-                                scope.launch {
-                                    val ok = withContext(Dispatchers.IO) {
-                                        if (isAlbum) LMS.playlistControl(cmd, albumId = id) else LMS.playlistControl(cmd, trackId = id)
-                                    }
-                                    Toast.makeText(appContext, appContext.getString(if (ok) msg else R.string.common_no_player), Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                        return@onPreviewKeyEvent true
-                    }
                     fun listOnScreen(): Boolean {
                         val sc = scrolls[active]
                         val top = anchors[2 * active]
@@ -208,12 +202,13 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                                     else trackItems.indexOfFirst { it.id == trackId }.coerceAtLeast(0)
                             }
                             else scope.launch { scrolls[active].animateScrollBy(stepPx) }
-                        else -> if (enter) menuIdx = 0
+                        else -> if (enter) { menuIdx = 0; enterHeld[0] = true }
                     }
                 }
                 true
             }
     ) {
+        Column(Modifier.fillMaxSize()) {
         InfoTabs(tabLabels, active)
         when (active) {
             0 -> InfoSection(artist, scrolls[0]) {
@@ -238,7 +233,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                     )
                     Spacer(Modifier.height(8.dp))
                     albumList.forEachIndexed { i, a ->
-                        InfoAlbumRow(a, i == albumSel, if (i == albumSel) menuIdx else -1)
+                        InfoAlbumRow(a, i == albumSel, -1)
                     }
                     Spacer(Modifier.height(1.dp).onGloballyPositioned { anchors[1] = it.positionInParent().y.toInt() })
                 }
@@ -260,7 +255,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                     )
                     Spacer(Modifier.height(8.dp))
                     list.forEachIndexed { i, t ->
-                        InfoTrackRow(t, t.id == trackId, i == albumSel, if (i == albumSel) menuIdx else -1)
+                        InfoTrackRow(t, t.id == trackId, i == albumSel, -1)
                     }
                     Spacer(Modifier.height(1.dp).onGloballyPositioned { anchors[3] = it.positionInParent().y.toInt() })
                 }
@@ -270,6 +265,105 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
             }
             else -> InfoSection(title, scrolls[3]) {
                 InfoText(lyrics, loading, none, centered = true)
+            }
+        }
+        }
+        // Menu of the picked album or track, like the track menu in Browse
+        if (menuIdx >= 0) {
+            val albumTab = active == 0
+            val pickedAlbum = if (albumTab) albums.orEmpty().getOrNull(albumSel) else null
+            val pickedTrack = if (!albumTab) tracks.orEmpty().getOrNull(albumSel) else null
+            val run: (String, String?, String?, Int) -> Unit = { cmd, albumTarget, trackTarget, msg ->
+                menuIdx = -1
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        if (albumTarget != null) LMS.playlistControl(cmd, albumId = albumTarget)
+                        else LMS.playlistControl(cmd, trackId = trackTarget.orEmpty())
+                    }
+                    Toast.makeText(appContext, appContext.getString(if (ok) msg else R.string.common_no_player), Toast.LENGTH_SHORT).show()
+                }
+            }
+            val playNow = stringResource(R.string.action_play_now)
+            val playNext = stringResource(R.string.action_play_next)
+            val addEnd = stringResource(R.string.action_add_end)
+            if (pickedAlbum != null) {
+                val year = pickedAlbum.year.takeIf { it.isNotBlank() && it != "0" }
+                InfoItemMenu(
+                    coverId = pickedAlbum.artworkId,
+                    title = if (year != null) "${pickedAlbum.name} ($year)" else pickedAlbum.name,
+                    subtitle = artist,
+                    actions = listOf(
+                        Triple(ActionPlayIcon, playNow, { run("load", pickedAlbum.id, null, R.string.folder_album_playing) }),
+                        Triple(ActionNextIcon, playNext, { run("insert", pickedAlbum.id, null, R.string.info_album_next) }),
+                        Triple(ActionAddIcon, addEnd, { run("add", pickedAlbum.id, null, R.string.folder_album_added) }),
+                    ),
+                    onClose = { menuIdx = -1 },
+                    onBack = { backHeld[0] = true; menuIdx = -1 },
+                )
+            } else if (pickedTrack != null) {
+                val wholeAlbum = albumId.orEmpty()
+                InfoItemMenu(
+                    coverId = pickedTrack.id,
+                    title = pickedTrack.title,
+                    subtitle = pickedTrack.artist,
+                    actions = buildList<Triple<ImageVector, String, () -> Unit>> {
+                        add(Triple(ActionPlayIcon, playNow, { run("load", null, pickedTrack.id, R.string.track_playing) }))
+                        add(Triple(ActionNextIcon, playNext, { run("insert", null, pickedTrack.id, R.string.track_next) }))
+                        add(Triple(ActionAddIcon, addEnd, { run("add", null, pickedTrack.id, R.string.track_added) }))
+                        if (wholeAlbum.isNotBlank()) add(Triple(ActionPlayAlbumIcon, stringResource(R.string.info_play_album), { run("load", wholeAlbum, null, R.string.folder_album_playing) }))
+                    },
+                    onClose = { menuIdx = -1 },
+                    onBack = { backHeld[0] = true; menuIdx = -1 },
+                )
+            }
+        }
+    }
+}
+
+// Menu for one picked album or track: cover, name and the play actions as icons (Left on the first icon closes it).
+@Composable
+private fun InfoItemMenu(
+    coverId: String,
+    title: String,
+    subtitle: String,
+    actions: List<Triple<ImageVector, String, () -> Unit>>,
+    onClose: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { try { firstFocus.requestFocus() } catch (_: Exception) { } }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.5f))
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) false
+                else when (e.key) {
+                    Key.Back -> { onBack(); true }
+                    else -> false
+                }
+            }
+            .onKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { onClose(); true } else false
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(menuBackground(Color(0xF2181818)))
+                .padding(16.dp)
+        ) {
+            Box(Modifier.size(72.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.1f))) {
+                coverUrl(coverId)?.let { GetAlbumArt(it) }
+            }
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconActionRow(actions, firstFocus, modifier = Modifier.padding(top = 4.dp), wrapLeft = false)
             }
         }
     }
@@ -453,7 +547,7 @@ private fun InfoAlbumRow(album: BrowseItem, selected: Boolean, menuIdx: Int) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
-                .background(if (selected && menuIdx < 0) Color.White.copy(alpha = 0.25f) else Color.Transparent)
+                .background(if (selected && menuIdx < 0) focusFill(0.25f) else Color.Transparent)
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.1f))) {
@@ -466,24 +560,6 @@ private fun InfoAlbumRow(album: BrowseItem, selected: Boolean, menuIdx: Int) {
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             )
         }
-        if (selected && menuIdx >= 0) InfoActionRows(menuIdx, 56)
-    }
-}
-
-// The three ways to play the picked album or track; menuIdx is the highlighted one.
-@Composable
-private fun InfoActionRows(menuIdx: Int, startDp: Int, withAlbum: Boolean = false) {
-    val labels = listOf(R.string.action_play_now, R.string.action_play_next, R.string.action_add_end)
-    (if (withAlbum) labels + R.string.info_play_album else labels).forEachIndexed { i, res ->
-        Text(
-            text = stringResource(res), color = Color.White, fontSize = 15.sp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = startDp.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (i == menuIdx) Color.White.copy(alpha = 0.25f) else Color.Transparent)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        )
     }
 }
 
@@ -522,7 +598,6 @@ private fun InfoTrackRow(t: LMS.AlbumTrack, current: Boolean, selected: Boolean,
             Spacer(Modifier.width(10.dp))
             Text(infoTime(t.seconds), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
         }
-        if (selected && menuIdx >= 0) InfoActionRows(menuIdx, 16, withAlbum = true)
     }
 }
 

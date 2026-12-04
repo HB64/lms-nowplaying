@@ -1,10 +1,12 @@
 package com.example.lmsnowplaying
 
+import com.example.lmsnowplaying.composable.focusFill
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -448,6 +450,11 @@ fun PlayerScreen(){
     // After a while without any remote input, D-pad focus returns to the
     // play/pause button (unless the options menu is open).
     val playFocusRequester = remember { FocusRequester() }
+    // The track title as the way to the info view (instead of the info button)
+    val titleFocus = remember { FocusRequester() }
+    // The button that replaces the next track; Up from Play goes there, Up from there to the title
+    val replaceFocus = remember { FocusRequester() }
+    var titleFocused by remember { mutableStateOf(false) }
     var lastKeyTime by remember { mutableStateOf(System.currentTimeMillis()) }
     // Later (after 30s) the focus ring itself is hidden too, until the next key press.
     var refocused by remember { mutableStateOf(false) }
@@ -624,6 +631,26 @@ fun PlayerScreen(){
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .weight(1f)
+                                .then(
+                                    if (AppConfig.current.titleInfo) Modifier
+                                        .focusRequester(titleFocus)
+                                        .onFocusChanged { titleFocused = it.isFocused }
+                                        .onPreviewKeyEvent { e ->
+                                            // Down: to the replace button when there is one, else back to Play/Pause
+                                            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionDown) {
+                                                try { if (canReplace && nextTitle.isNotBlank()) replaceFocus.requestFocus() else playFocusRequester.requestFocus() } catch (_: Exception) { }
+                                                true
+                                            } else false
+                                        }
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (titleFocused) focusFill(0.25f) else Color.Transparent)
+                                        .clickable {
+                                            NavState.showBrowse = false
+                                            NavState.showQueue = false
+                                            NavState.showInfo = !NavState.showInfo
+                                        }
+                                    else Modifier
+                                )
                                 .basicMarquee(iterations = Int.MAX_VALUE)
                         )
                     }
@@ -696,7 +723,10 @@ fun PlayerScreen(){
                             }
                             if (canReplace) {
                                 Spacer(modifier = Modifier.size(8.dp))
-                                QueueButton()
+                                QueueButton(
+                                    focusRequester = replaceFocus,
+                                    onUp = if (AppConfig.current.titleInfo) ({ try { titleFocus.requestFocus() } catch (_: Exception) { } }) else null
+                                )
                             }
                         }
                     }
@@ -949,6 +979,13 @@ fun PlayerScreen(){
                         .focusRequester(playFocusRequester)
                         .onPreviewKeyEvent { e ->
                             val k = e.key
+                            // Up: to the track title, when that opens the info view (with a replace button it comes first)
+                            if (AppConfig.current.titleInfo && !(canReplace && nextTitle.isNotBlank()) && k == androidx.compose.ui.input.key.Key.DirectionUp) {
+                                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) {
+                                    try { titleFocus.requestFocus() } catch (_: Exception) { }
+                                }
+                                return@onPreviewKeyEvent true
+                            }
                             val isOk = k == androidx.compose.ui.input.key.Key.DirectionCenter ||
                                 k == androidx.compose.ui.input.key.Key.Enter || k == androidx.compose.ui.input.key.Key.NumPadEnter
                             if (!isOk) return@onPreviewKeyEvent false

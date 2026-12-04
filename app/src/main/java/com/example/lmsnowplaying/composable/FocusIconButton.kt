@@ -37,7 +37,7 @@ fun FocusIconButton(
             .clip(CircleShape)
             .background(
                 if (focused && !com.example.lmsnowplaying.settings.NavState.focusRingHidden)
-                    Color.White.copy(alpha = 0.3f)
+                    focusFill(0.3f)
                 else Color.Transparent
             )
             .clickable(
