@@ -48,7 +48,10 @@ import kotlinx.coroutines.withContext
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TrackInfoLine(trackKey: String) {
-    val line by LMS.techLineFlow.collectAsState()
+    val tech by LMS.techLineFlow.collectAsState()
+    val source by LMS.techSourceFlow.collectAsState()
+    // Source (streaming service / plugin) in front, like Material: "Radio Paradise \u2022 448kb/s, ..."
+    val line = if (source.isNotEmpty() && tech.isNotEmpty()) "$source \u2022 $tech" else tech
     // Source -> stream when transcoding: the arrow in the text becomes Material's transcode icon (join_left)
     val arrow = line.indexOf('\u2192')
     val shown = buildAnnotatedString {

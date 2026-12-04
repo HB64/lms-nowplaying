@@ -208,6 +208,39 @@ object LMS{
     // One-line technical info of the stream as the player receives it, in Material's order
     // (bitrate, bit depth, sample rate, replay gain, type). Set by update(), shown by TrackInfoLine.
     val techLineFlow = kotlinx.coroutines.flow.MutableStateFlow("")
+    // Name of the source (streaming service or plugin) shown before the technical line, "" for local files
+    val techSourceFlow = kotlinx.coroutines.flow.MutableStateFlow("")
+
+    // Plugin names by URL scheme, as the Material skin plugin reports them ("material-skin protocols").
+    // null = not loaded yet (the skin plugin may be missing or the call may have failed; retried after a minute).
+    @Volatile private var protocolNames: Map<String, String>? = null
+    @Volatile private var protocolsFailedAt = 0L
+
+    private suspend fun ensureProtocolNames() {
+        if (protocolNames != null || System.currentTimeMillis() - protocolsFailedAt < 60_000) return
+        try {
+            val loop = rpcPlayer("", listOf("material-skin", "protocols")).optJSONArray("protocols_loop")
+            val map = mutableMapOf<String, String>()
+            if (loop != null) for (i in 0 until loop.length()) {
+                val o = loop.getJSONObject(i)
+                val scheme = o.optString("scheme", "").lowercase()
+                val plugin = o.optString("plugin", "").trim()
+                if (scheme.isNotEmpty() && plugin.isNotEmpty()) map[scheme] = plugin
+            }
+            protocolNames = if (loop != null) map else null
+            if (loop == null) protocolsFailedAt = System.currentTimeMillis()
+        } catch (e: Exception) {
+            protocolsFailedAt = System.currentTimeMillis()
+        }
+    }
+
+    // The plugin's own name for the URL scheme when the server tells it, else the app's own service name
+    private suspend fun sourceName(url: String): String {
+        val scheme = url.substringBefore(":", "").lowercase()
+        if (scheme in setOf("", "file", "tmp", "http", "https", "ftp", "mms", "rtmp", "rtsp", "randomflow")) return ""
+        ensureProtocolNames()
+        return protocolNames?.get(scheme) ?: streamServiceName(url)
+    }
     private var maxBitrateKey = ""
     private var maxBitrate = 0
 
@@ -706,6 +739,7 @@ object LMS{
                 val id = firstResult.optString("id", "")
                 currentTrackId = id
                 techLineFlow.value = buildTechLine(playerMAC, getObject, firstResult, id)
+                techSourceFlow.value = sourceName(trackUrl)
                 Log.w(TAG, "update: id=\"$id\" title=\"$title\" coverid=\"$coverid\" artwork_url=\"$artworkUrl\"")
 
                 // The extra songinfo lookup is only meaningful (and only
@@ -739,6 +773,7 @@ object LMS{
 
             } catch (e: JSONException) {
                 techLineFlow.value = ""
+                techSourceFlow.value = ""
                 Log.w(TAG, "update: parsing playlist_loop/songinfo failed: ${e.message}")
                 return@safeCall listOf(title, artist, coverid, portraitId, album, year, artworkUrl, trackUrl)
             }
