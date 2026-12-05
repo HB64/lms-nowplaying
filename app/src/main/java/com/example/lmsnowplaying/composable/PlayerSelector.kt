@@ -15,6 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -38,11 +41,14 @@ fun PlayerSelector(pn: String){
     // Re-read the sync groups whenever the player list refreshes
     val _playersVersion by LMS.playersVersion.collectAsState()
 
-    // The alarm of the selected player: read now, after a change of player, and every minute
+    // The alarm of the selected player: read now, after a change of player, and every 15 seconds
+    // The alarm icon only shows when the alarm goes off within 24 hours (like the Boom); nowMs moves it along
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(_playerName) {
         while (true) {
             if (LMS.playerMac != "00:00:00:00:00:00") withContext(Dispatchers.IO) { LMS.refreshAlarms(LMS.playerMac) }
-            delay(60_000L)
+            nowMs = System.currentTimeMillis()
+            delay(15_000L)
         }
     }
 
@@ -65,7 +71,7 @@ fun PlayerSelector(pn: String){
                 Spacer(Modifier.width(8.dp))
                 Text(text = _playerName, color = Color.White.copy(alpha = 0.7f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 // The selected player has an alarm that is on (display only, like Material)
-                if (_playersVersion >= 0 && LMS.nextAlarm[LMS.playerMac] != null) {
+                if (_playersVersion >= 0 && LMS.nextAlarm[LMS.playerMac]?.let { it - nowMs <= 24 * 3600 * 1000L } == true) {
                     Spacer(Modifier.width(6.dp))
                     Icon(
                         imageVector = AlarmIcon,

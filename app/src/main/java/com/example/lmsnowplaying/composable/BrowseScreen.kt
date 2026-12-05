@@ -2737,6 +2737,7 @@ private fun SearchPanel(
                         placeholder = Icons.Outlined.MusicNote, round = false, imageLoader = imageLoader,
                         onClick = { onAlbum(results.albums[i]) },
                         subtitle = results.albums[i].subtitle,
+                        service = results.albums[i].service,
                         modifier = if (results.artists.isEmpty() && i == 0) Modifier.focusRequester(firstResultFocus) else Modifier)
                 }
             }

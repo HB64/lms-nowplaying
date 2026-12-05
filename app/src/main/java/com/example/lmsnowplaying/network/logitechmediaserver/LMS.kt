@@ -1197,10 +1197,10 @@ object LMS{
             // for it separately with the same term and match by id. If either
             // lookup fails the rows simply have no picture.
             val albumInfo = try {
-                val loop = rpcLoop(listOf<Any>("albums", 0, count, "search:$term", "tags:lja") + libraryParam(), "albums_loop")
+                val loop = rpcLoop(listOf<Any>("albums", 0, count, "search:$term", "tags:ljaE") + libraryParam(), "albums_loop")
                 (0 until loop.length()).associate {
                     val o = loop.getJSONObject(it)
-                    o.optString("id") to Pair(o.optString("artwork_track_id"), o.optString("artist"))
+                    o.optString("id") to Triple(o.optString("artwork_track_id"), o.optString("artist"), serviceOfExtId(o.optString("extid")))
                 }
             } catch (e: Exception) { emptyMap() }
             val trackInfo = try {
@@ -1232,7 +1232,7 @@ object LMS{
                 val m = matchByAlbum[it.id]
                 val sub = if (m.isNullOrEmpty()) i?.second ?: ""
                     else m[0] + (if (m.size > 1) " (+${m.size - 1})" else "")
-                it.copy(artworkId = i?.first ?: "", subtitle = sub)
+                it.copy(artworkId = i?.first ?: "", subtitle = sub, service = i?.third ?: "")
             }
             val tracksOut = tracks.map {
                 val i = trackInfo[it.id]
@@ -2332,7 +2332,7 @@ object LMS{
     suspend fun getAlbums(artistId: String, count: Int = 500, role: String = ""): List<BrowseItem> {
         return safeCall("getAlbums", emptyList()) {
             val roleParam = (if (role.isNotEmpty()) ", \"role_id:$role\"" else "") + libraryJson()
-            val reqString = "{\"method\": \"slim.request\", \"params\": [\"\", [\"albums\", 0, $count, \"artist_id:$artistId\"$roleParam, \"sort:yearalbum\", \"tags:lj\"]]}"
+            val reqString = "{\"method\": \"slim.request\", \"params\": [\"\", [\"albums\", 0, $count, \"artist_id:$artistId\"$roleParam, \"sort:yearalbum\", \"tags:ljE\"]]}"
             val requestBody = reqString.toRequestBody("application/json".toMediaTypeOrNull())
             val res = lmsApi.browseAlbums(requestBody)
             val jsonData: String? = res.body()?.string()
@@ -2342,7 +2342,7 @@ object LMS{
             val list = mutableListOf<BrowseItem>()
             for (i in 0 until loop.length()) {
                 val item = loop.getJSONObject(i)
-                list.add(BrowseItem(item.optString("id"), item.optString("album"), item.optString("artwork_track_id")))
+                list.add(BrowseItem(item.optString("id"), item.optString("album"), item.optString("artwork_track_id"), service = serviceOfExtId(item.optString("extid"))))
             }
             list
         }
@@ -2363,10 +2363,10 @@ object LMS{
     // Albums of one year, with the artist as second line.
     suspend fun getAlbumsByYear(year: String, count: Int = 1000): List<BrowseItem> {
         return safeCall("getAlbumsByYear", emptyList()) {
-            val loop = rpcLoop(listOf<Any>("albums", 0, count, "year:$year", "sort:album", "tags:lja") + libraryParam(), "albums_loop")
+            val loop = rpcLoop(listOf<Any>("albums", 0, count, "year:$year", "sort:album", "tags:ljaE") + libraryParam(), "albums_loop")
             (0 until loop.length()).map {
                 val o = loop.getJSONObject(it)
-                BrowseItem(o.optString("id"), o.optString("album"), o.optString("artwork_track_id"), o.optString("artist"))
+                BrowseItem(o.optString("id"), o.optString("album"), o.optString("artwork_track_id"), o.optString("artist"), service = serviceOfExtId(o.optString("extid")))
             }
         }
     }
