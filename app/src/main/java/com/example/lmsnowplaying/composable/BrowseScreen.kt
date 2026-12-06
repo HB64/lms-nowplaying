@@ -2041,6 +2041,8 @@ private fun MixPanel(onMusicIp: () -> Unit) {
     LaunchedEffect(Unit) { musicIpAvailable = withContext(Dispatchers.IO) { LMS.getMusicIpMoods().isNotEmpty() } }
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
+    var blissAvailable by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { blissAvailable = withContext(Dispatchers.IO) { LMS.blissInstalled() } }
 
     // The title of the panel shows which plugin is on; cleared when the Mix list closes
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { NavState.activeMixLabel = ""; NavState.activeMixIcon = null } }
@@ -2069,7 +2071,7 @@ private fun MixPanel(onMusicIp: () -> Unit) {
         return
     }
     // Don't Stop The Music is not listed here (it is set with the repeat button)
-    if (current.available.none { it != MixPlugin.DSTM }) {
+    if (current.available.none { it != MixPlugin.DSTM } && !blissAvailable) {
         Text(stringResource(R.string.mix_no_plugins), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp))
         return
     }
@@ -2167,6 +2169,30 @@ private fun MixPanel(onMusicIp: () -> Unit) {
             }
         }
     }
+
+    // Bliss Mixer: its settings open as a list of their own
+    var blissOpen by remember { mutableStateOf(false) }
+    var blissWasOpen by remember { mutableStateOf(false) }
+    var bliss by remember { mutableStateOf<List<PluginSetting>>(emptyList()) }
+    val blissRowFocus = remember { FocusRequester() }
+    val blissFirstFocus = remember { FocusRequester() }
+    LaunchedEffect(blissOpen) {
+        val wasOpen = blissWasOpen
+        blissWasOpen = blissOpen
+        if (blissOpen) {
+            bliss = withContext(Dispatchers.IO) { LMS.blissSettings() }
+            repeat(10) {
+                kotlinx.coroutines.delay(60)
+                try { blissFirstFocus.requestFocus(); return@LaunchedEffect } catch (_: Exception) { }
+            }
+        } else if (wasOpen) {
+            repeat(10) {
+                kotlinx.coroutines.delay(60)
+                try { blissRowFocus.requestFocus(); return@LaunchedEffect } catch (_: Exception) { }
+            }
+        }
+    }
+    BackHandler(enabled = blissOpen) { blissOpen = false }
 
     // Don't Stop The Music: its own list (Off or a provider), read from the server
     var dstm by remember {
@@ -2360,7 +2386,7 @@ private fun MixPanel(onMusicIp: () -> Unit) {
         }
     HintLazyColumn(state = listState) {
         // While the settings are open they are the only rows (Back returns to the list, on the settings button)
-        if (!settingsOpen && !dstmOpen) items(shown.size) { index ->
+        if (!settingsOpen && !dstmOpen && !blissOpen) items(shown.size) { index ->
             val plugin = shown[index]
             val isOn = plugin in current.on
             BrowseRow(
@@ -2389,7 +2415,7 @@ private fun MixPanel(onMusicIp: () -> Unit) {
                 }
             )
         }
-        if (musicIpAvailable && !settingsOpen && !dstmOpen) {
+        if (musicIpAvailable && !settingsOpen && !dstmOpen && !blissOpen) {
             item {
                 BrowseRow(
                     stringResource(R.string.browse_musicip) + " \u25BE",
@@ -2399,7 +2425,7 @@ private fun MixPanel(onMusicIp: () -> Unit) {
                 )
             }
         }
-        if (MixPlugin.DSTM in current.available && !settingsOpen) {
+        if (MixPlugin.DSTM in current.available && !settingsOpen && !blissOpen) {
             if (!dstmOpen) {
                 item {
                     BrowseRow(
@@ -2430,6 +2456,22 @@ private fun MixPanel(onMusicIp: () -> Unit) {
                         }
                     )
                 }
+            }
+        }
+        // Bliss Mixer (works through Don't Stop The Music): a row that opens its settings
+        if (blissAvailable && !settingsOpen && !dstmOpen) {
+            if (!blissOpen) {
+                item {
+                    BrowseRow(
+                        text = "Bliss Mixer \u25BE",
+                        onClick = { blissOpen = true },
+                        modifier = Modifier.focusRequester(blissRowFocus),
+                        icon = SettingsMenuIcon
+                    )
+                }
+            } else {
+                item { SectionHeader("Bliss Mixer (all players)") }
+                settingItems(true, { bliss }, { bliss = it }, firstFocus = blissFirstFocus, onPicked = { })
             }
         }
         if (active != null) {

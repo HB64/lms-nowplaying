@@ -1394,6 +1394,37 @@ object LMS{
         else -> emptyList()
     }
 
+    // Bliss Mixer (a Don't Stop The Music provider): installed when the server knows its command
+    suspend fun blissInstalled(): Boolean = hasCommand(listOf("blissmixer", "port"))
+
+    // Its sliders: server wide preferences (name, text, range), the same for all players
+    private val blissSliders = listOf(
+        Triple("weight_tempo", "Tempo weight", 0..100),
+        Triple("weight_timbre", "Timbre weight", 0..100),
+        Triple("weight_loudness", "Loudness weight", 0..100),
+        Triple("weight_chroma", "Chroma weight", 0..100),
+        Triple("dstm_tracks", "Tracks to add", 2..20),
+        Triple("num_seed_tracks", "Seed tracks", 2..25),
+        Triple("no_repeat_artist", "No repeat artist", 0..200),
+        Triple("no_repeat_album", "No repeat album", 0..200),
+        Triple("no_repeat_track", "No repeat track", 0..200),
+    )
+
+    suspend fun blissSettings(): List<PluginSetting> {
+        val mac = playerMac
+        if (mac == "00:00:00:00:00:00") return emptyList()
+        return safeCall("blissSettings", emptyList<PluginSetting>()) {
+            blissSliders.map { (key, text, range) ->
+                // An empty pref means 0 (off)
+                val value = rpcPlayer(mac, listOf("pref", "plugin.blissmixer:$key", "?"))
+                    .optString("_p2", "").toIntOrNull() ?: 0
+                PluginSetting(text, emptyList(), emptyList(), -1,
+                    SliderSpec(range.first, range.last, value.coerceIn(range.first, range.last),
+                        { v: Int -> listOf("pref", "plugin.blissmixer:$key", v) }))
+            }
+        }
+    }
+
     // The setting rows of a plugin's Jive menu. Rows without choices (the
     // action buttons and sub lists) and the Auto Mix switch are skipped.
     private suspend fun jiveSettings(
