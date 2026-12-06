@@ -47,6 +47,9 @@ object NavState {
     // on Now Playing) is showing.
     var showBrowse by mutableStateOf(false)
 
+    // True while a text field of the Browse panel has the focus: the panel moves up, out of the keyboard's way.
+    var typing by mutableStateOf(false)
+
     // When something was last typed on the on-screen keyboard (ms); it does not
     // arrive as a remote key press, but it must keep the panels open.
     var lastTyped = 0L

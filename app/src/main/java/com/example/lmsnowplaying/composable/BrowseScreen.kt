@@ -395,7 +395,8 @@ fun BrowseScreen() {
     // as a full screen.
     Box(
         modifier = Modifier
-            .width(300.dp)
+            // As wide as the cover on Now playing (240 dp + 20 dp per step), but not narrower than 300 dp
+            .width(maxOf(300, 240 + 20 * AppConfig.current.npCoverStep).dp)
             .heightIn(max = 366.dp)
             // Keep D-pad focus inside the panel: it stays open until Back,
             // so focus must not wander off to the buttons behind it.
@@ -1294,6 +1295,7 @@ private fun RadioSearch(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(fieldFocus)
+                    .panelTypingFocus()
                     .onKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown &&
                             (event.key == Key.DirectionCenter || event.key == Key.Enter)) {
@@ -1562,6 +1564,7 @@ private fun RenameFavoriteField(favoriteId: String, current: String, onFinished:
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(fieldFocus)
+                .panelTypingFocus()
                 .onKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown &&
                         (event.key == Key.DirectionCenter || event.key == Key.Enter)) {
@@ -2684,6 +2687,7 @@ private fun SearchPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(fieldFocus)
+                    .panelTypingFocus()
                     .onKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown &&
                             (event.key == Key.DirectionCenter || event.key == Key.Enter)) {
@@ -2894,7 +2898,7 @@ internal fun ThumbRow(
 
 // The logo of a streaming service from the server's Material plugin; nothing when it has none.
 @Composable
-private fun ServiceBadge(service: String, imageLoader: ImageLoader, size: androidx.compose.ui.unit.Dp = 22.dp) {
+internal fun ServiceBadge(service: String, imageLoader: ImageLoader, size: androidx.compose.ui.unit.Dp = 22.dp) {
     var logo by remember(service) { mutableIntStateOf(0) } // 0 loading, 1 shown, 2 none
     Box(contentAlignment = Alignment.Center, modifier = Modifier.height(size)) {
         AsyncImage(

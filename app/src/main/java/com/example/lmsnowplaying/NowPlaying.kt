@@ -444,6 +444,16 @@ fun PlayerScreen(){
     LaunchedEffect(albumArtUrl) {
         if (albumArtUrl.isBlank()) accentColor = Color.White
     }
+    // The keyboard must not push the whole screen up: the window stays put, the Browse panel moves (NavState.typing)
+    val hostContext = LocalContext.current
+    DisposableEffect(Unit) {
+        var ctx = hostContext
+        while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) ctx = ctx.baseContext
+        val window = (ctx as? android.app.Activity)?.window
+        val oldMode = window?.attributes?.softInputMode
+        window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        onDispose { if (window != null && oldMode != null) window.setSoftInputMode(oldMode) }
+    }
     val animatedAccent by androidx.compose.animation.animateColorAsState(accentColor, label = "accent")
     LaunchedEffect(animatedAccent) { NavState.accentColor = animatedAccent }
 
@@ -781,8 +791,10 @@ fun PlayerScreen(){
                     val dotRadius = (if (seekFocused) 7.5.dp else 3.5.dp).toPx()
                     val centerY = size.height / 2f
                     val radius = androidx.compose.ui.geometry.CornerRadius(barHeight / 2f)
+                    // Cover colour theme: what is still to come is a lighter shade of the played colour, the dot has the played colour
+                    val tinted = AppConfig.current.coverColor && animatedAccent != Color.White
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.3f),
+                        color = if (tinted) androidx.compose.ui.graphics.lerp(animatedAccent, Color.White, 0.5f).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.3f),
                         topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - barHeight / 2f),
                         size = androidx.compose.ui.geometry.Size(size.width, barHeight),
                         cornerRadius = radius,
@@ -799,7 +811,7 @@ fun PlayerScreen(){
                     val dotX = playedWidth.coerceIn(dotRadius, (size.width - dotRadius).coerceAtLeast(dotRadius))
                     val dotCenter = androidx.compose.ui.geometry.Offset(dotX, centerY)
                     drawCircle(color = Color.Black.copy(alpha = 0.35f), radius = dotRadius + 1.dp.toPx(), center = dotCenter)
-                    drawCircle(color = Color.White, radius = dotRadius, center = dotCenter)
+                    drawCircle(color = if (tinted) animatedAccent else Color.White, radius = dotRadius, center = dotCenter)
                 }
                 Spacer(modifier = Modifier.size(12.dp))
                 Text(formatDuration(trackDuration), color = Color.White, fontSize = 14.sp)
@@ -1159,9 +1171,15 @@ fun PlayerScreen(){
         // The browse panel itself, floating above its button
         if (NavState.showBrowse) {
             val browseScreenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+            // Typing: the panel sits at the top, above the on-screen keyboard
+            val typing = NavState.typing
             Box(modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 80.dp, bottom = (browseScreenHeightDp - queueTopDp + 6.dp).coerceAtLeast(0.dp))) {
+                .align(if (typing) Alignment.TopStart else Alignment.BottomStart)
+                .padding(
+                    start = 80.dp,
+                    top = if (typing) 64.dp else 0.dp,
+                    bottom = if (typing) 0.dp else (browseScreenHeightDp - queueTopDp + 6.dp).coerceAtLeast(0.dp),
+                )) {
                 BrowseScreen()
             }
         }

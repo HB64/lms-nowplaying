@@ -2419,11 +2419,11 @@ object LMS{
             if (o.optString("artist").equals(artist, ignoreCase = true)) { id = o.optString("id"); break }
         }
         if (id.isBlank()) return@safeCall emptyList<BrowseItem>()
-        val loop = rpcPlayer("", listOf("albums", 0, 200, "artist_id:$id", "sort:yearalbum", "tags:lyj")).optJSONArray("albums_loop") ?: JSONArray()
+        val loop = rpcPlayer("", listOf("albums", 0, 200, "artist_id:$id", "sort:yearalbum", "tags:lyjE")).optJSONArray("albums_loop") ?: JSONArray()
         val list = mutableListOf<BrowseItem>()
         for (i in 0 until loop.length()) {
             val o = loop.getJSONObject(i)
-            list.add(BrowseItem(o.optString("id"), o.optString("album"), o.optString("artwork_track_id"), year = o.optString("year", "")))
+            list.add(BrowseItem(o.optString("id"), o.optString("album"), o.optString("artwork_track_id"), year = o.optString("year", ""), service = serviceOfExtId(o.optString("extid"))))
         }
         list
     }

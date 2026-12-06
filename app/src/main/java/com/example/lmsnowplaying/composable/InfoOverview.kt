@@ -552,6 +552,16 @@ private fun InfoAlbumRow(album: BrowseItem, selected: Boolean, menuIdx: Int) {
         ) {
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.1f))) {
                 coverUrl(album.artworkId)?.let { GetAlbumArt(it) }
+                // Streaming service logo in the corner of the cover
+                if (album.service.isNotEmpty()) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(16.dp)
+                            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                    ) { ServiceBadge(album.service, rememberLmsImageLoader(), size = 11.dp) }
+                }
             }
             Spacer(Modifier.width(12.dp))
             Text(
