@@ -47,6 +47,9 @@ object NavState {
     // on Now Playing) is showing.
     var showBrowse by mutableStateOf(false)
 
+    // An album that Browse opens on (its tracks) once, set from the info screen
+    var openAlbum: com.example.lmsnowplaying.network.logitechmediaserver.BrowseItem? = null
+
     // True while a text field of the Browse panel has the focus: the panel moves up, out of the keyboard's way.
     var typing by mutableStateOf(false)
 

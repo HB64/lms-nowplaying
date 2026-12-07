@@ -29,6 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.key.Key
@@ -136,6 +139,8 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     var albumSel by remember(artist) { mutableStateOf(-1) }
     var menuIdx by remember(artist) { mutableStateOf(-1) }
     BackHandler(enabled = menuIdx >= 0) { menuIdx = -1 }
+    // OK on an album opens it in Browse on key up (key down would let the key up land on the first track there)
+    val openOnUp = remember { BooleanArray(1) }
     val enterHeld = remember { BooleanArray(1) }
     // Back that closed the menu: its key up must not reach the activity (it would close the info view too)
     val backHeld = remember { BooleanArray(1) }
@@ -145,6 +150,8 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     val stepPx = with(LocalDensity.current) { 90.dp.toPx() }
     // Also when the menu closes: its icons had the focus
     LaunchedEffect(menuIdx >= 0) { if (menuIdx < 0) try { focus.requestFocus() } catch (_: Exception) { } }
+    // Back from the Browse panel that an album opened: the focus returns here
+    LaunchedEffect(NavState.showBrowse) { if (!NavState.showBrowse) try { focus.requestFocus() } catch (_: Exception) { } }
 
     val none = stringResource(R.string.info_overview_none)
     val loading = stringResource(R.string.common_loading)
@@ -182,6 +189,16 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                 val dpad = e.key == Key.DirectionLeft || e.key == Key.DirectionRight ||
                     e.key == Key.DirectionUp || e.key == Key.DirectionDown
                 if (!dpad && !(enter && onList && albumSel >= 0)) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyUp && enter && openOnUp[0]) {
+                    openOnUp[0] = false
+                    val picked = albumItems.getOrNull(albumSel)
+                    if (picked != null) {
+                        NavState.openAlbum = picked
+                        NavState.showQueue = false
+                        NavState.showBrowse = true
+                    }
+                    return@onPreviewKeyEvent true
+                }
                 if (e.type == KeyEventType.KeyDown) {
                     fun listOnScreen(): Boolean {
                         val sc = scrolls[active]
@@ -202,7 +219,10 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                                     else trackItems.indexOfFirst { it.id == trackId }.coerceAtLeast(0)
                             }
                             else scope.launch { scrolls[active].animateScrollBy(stepPx) }
-                        else -> if (enter) { menuIdx = 0; enterHeld[0] = true }
+                        else -> if (enter) {
+                            // An album opens in Browse (tracks, play, next, add); a track gets its menu here
+                            if (active == 0) openOnUp[0] = true else { menuIdx = 0; enterHeld[0] = true }
+                        }
                     }
                 }
                 true
@@ -576,9 +596,9 @@ private fun InfoAlbumRow(album: BrowseItem, selected: Boolean, menuIdx: Int) {
 // One track of the release: title, artist and technical line, length; the play actions show under it when picked.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun InfoTrackRow(t: LMS.AlbumTrack, current: Boolean, selected: Boolean, menuIdx: Int) {
+private fun InfoTrackRow(t: LMS.AlbumTrack, current: Boolean, selected: Boolean, menuIdx: Int, autoScroll: Boolean = true) {
     val bring = remember { BringIntoViewRequester() }
-    LaunchedEffect(selected, menuIdx) { if (selected) bring.bringIntoView() }
+    LaunchedEffect(selected, menuIdx) { if (selected && autoScroll) bring.bringIntoView() }
     val bg = when {
         selected && menuIdx < 0 -> Color.White.copy(alpha = 0.25f)
         current -> Color.White.copy(alpha = 0.12f)

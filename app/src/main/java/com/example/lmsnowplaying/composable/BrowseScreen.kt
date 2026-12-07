@@ -181,10 +181,12 @@ fun BrowseScreen() {
         restored.first == BrowseLevel.RADIO && NavState.radioSearchItem != null && NavState.radioPath.isNotEmpty() &&
             (NavState.radioPath.first().id == "apps") == (startSection == "APPS")
     }
-    var level by remember { mutableStateOf(if (reopenRadioSearch) BrowseLevel.RADIO_SEARCH else restored.first) }
+    // An album picked in the info screen: open on its tracks; Back then leaves Browse
+    val openAlbum = remember { NavState.openAlbum.also { NavState.openAlbum = null } }
+    var level by remember { mutableStateOf(if (openAlbum != null) BrowseLevel.TRACKS else if (reopenRadioSearch) BrowseLevel.RADIO_SEARCH else restored.first) }
     // Where we came from, so Back/left retraces the actual route (also when
     // an artist/album was reached through Search instead of the artist list).
-    val stack = remember { mutableStateListOf<BrowseLevel>().apply { addAll(restored.second); if (reopenRadioSearch) add(BrowseLevel.RADIO) } }
+    val stack = remember { mutableStateListOf<BrowseLevel>().apply { if (openAlbum == null) { addAll(restored.second); if (reopenRadioSearch) add(BrowseLevel.RADIO) } } }
     val go: (BrowseLevel) -> Unit = { to ->
         stack.add(level)
         level = to
@@ -236,7 +238,7 @@ fun BrowseScreen() {
     var releases by remember { mutableStateOf<List<BrowseItem>?>(null) }
     val releasesListState = rememberLazyListState()
     var selectedReleaseIndex by remember { mutableIntStateOf(NavState.listFocus["RELEASES"] ?: 0) }
-    var chosenAlbum by remember { mutableStateOf<BrowseItem?>(null) }
+    var chosenAlbum by remember { mutableStateOf<BrowseItem?>(openAlbum) }
 
     // The track the action menu (play now / next / add) is open for.
     var actionTrack by remember { mutableStateOf<BrowseTrack?>(null) }
@@ -296,6 +298,8 @@ fun BrowseScreen() {
     var radioSearch by remember { mutableStateOf(if (reopenRadioSearch) NavState.radioSearchItem!! else BrowseItem("", "")) }
     // Remember where we are; Apps and Radio share their levels but are separate sections
     LaunchedEffect(level) {
+        // Opened from the info screen: where Browse reopens next time stays as it was
+        if (openAlbum != null) return@LaunchedEffect
         // Albums and tracks are reopened at the list they were reached from (New Music, Genres, ...), not at Artists
         val origin = if (level == BrowseLevel.ALBUMS || level == BrowseLevel.TRACKS || level == BrowseLevel.TRACK_ACTIONS)
             stack.lastOrNull { it in albumOrigins } else null

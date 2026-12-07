@@ -1168,6 +1168,18 @@ fun PlayerScreen(){
             }
         }
 
+        // Info view (artist, album, lyrics) over the whole screen, below the toolbar; Back closes it
+        if (NavState.showInfo) {
+            BackHandler(enabled = true) { NavState.showInfo = false }
+            Box(modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxSize()
+                .padding(top = 64.dp)) {
+                com.example.lmsnowplaying.composable.InfoOverview(artistName, albumName, songName, albumArtUrl, streamService)
+            }
+        }
+
+        // Drawn after the info view: a panel opened from the info screen (an album) shows above it
         // The browse panel itself, floating above its button
         if (NavState.showBrowse) {
             val browseScreenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
@@ -1181,17 +1193,6 @@ fun PlayerScreen(){
                     bottom = if (typing) 0.dp else (browseScreenHeightDp - queueTopDp + 6.dp).coerceAtLeast(0.dp),
                 )) {
                 BrowseScreen()
-            }
-        }
-
-        // Info view (artist, album, lyrics) over the whole screen, below the toolbar; Back closes it
-        if (NavState.showInfo) {
-            BackHandler(enabled = true) { NavState.showInfo = false }
-            Box(modifier = Modifier
-                .align(Alignment.TopStart)
-                .fillMaxSize()
-                .padding(top = 64.dp)) {
-                com.example.lmsnowplaying.composable.InfoOverview(artistName, albumName, songName, albumArtUrl, streamService)
             }
         }
 
