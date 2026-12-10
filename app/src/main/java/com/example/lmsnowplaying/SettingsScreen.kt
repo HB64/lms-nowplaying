@@ -167,6 +167,7 @@ fun SettingsScreen(
     var showByFrom by remember { mutableStateOf(initial.showByFrom) }
     var titleInfo by remember { mutableStateOf(initial.titleInfo) }
     var coverColor by remember { mutableStateOf(initial.coverColor) }
+    var showTrackNumber by remember { mutableStateOf(initial.showTrackNumber) }
     var npTextStep by remember { mutableStateOf(initial.npTextStep) }
     var npCoverStep by remember { mutableStateOf(initial.npCoverStep) }
     var localPlayerDeviceVolume by remember { mutableStateOf(initial.localPlayerDeviceVolume) }
@@ -309,6 +310,9 @@ fun SettingsScreen(
             showByFrom = showByFrom,
             titleInfo = titleInfo,
             coverColor = coverColor,
+            showTrackNumber = showTrackNumber,
+            lyricsHighlight = AppConfig.current.lyricsHighlight,
+            lyricsAutoScroll = AppConfig.current.lyricsAutoScroll,
             npTextStep = npTextStep,
             npCoverStep = npCoverStep,
             localPlayerDeviceVolume = localPlayerDeviceVolume && localPlayerApp != SettingsRepository.LOCAL_PLAYER_NONE,
@@ -565,7 +569,7 @@ fun SettingsScreen(
                                     "defplayer" -> defPlayers.size + 2
                                     "mymusic" -> myMusicIds.size
                                     "syncmenu" -> 2
-                                    "npview" -> 10
+                                    "npview" -> 11
                                     "playerset" -> if (hasCancel) 6 else 1
                                     "library" -> libs.size + 1
                                     "libplayer" -> libPlayers.size.coerceAtLeast(1)
@@ -705,6 +709,7 @@ fun SettingsScreen(
                                             7 -> { popupIndex = seekValues.indexOf(seekStep).coerceAtLeast(0); popup = "seek" }
                                             8 -> { titleInfo = !titleInfo; persist() }
                                             9 -> { coverColor = !coverColor; persist() }
+                                            10 -> { showTrackNumber = !showTrackNumber; persist() }
                                         }
                                         "defplayer" -> {
                                             if (popupIndex == -1) {
@@ -888,6 +893,7 @@ fun SettingsScreen(
                                 item { SRow("${stringResource(R.string.menu_seek_step_prefix)}: $seekStep s", Icons.Filled.FastForward, popupIndex == 7) }
                                 item { SRow("${stringResource(R.string.settings_info_open)}: ${stringResource(if (titleInfo) R.string.settings_info_title else R.string.settings_info_button)}", Icons.Outlined.Info, popupIndex == 8) }
                                 item { SRow("${stringResource(R.string.settings_cover_color)}: ${if (coverColor) onLabel else offLabel}", null, popupIndex == 9) }
+                                item { SRow("${stringResource(R.string.settings_track_number)}: ${if (showTrackNumber) onLabel else offLabel}", null, popupIndex == 10) }
                             }
                         }
                         "playerset" -> {

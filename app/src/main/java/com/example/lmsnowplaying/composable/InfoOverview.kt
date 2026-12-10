@@ -76,6 +76,7 @@ import com.example.lmsnowplaying.network.logitechmediaserver.BrowseItem
 import com.example.lmsnowplaying.network.logitechmediaserver.LMS
 import com.example.lmsnowplaying.settings.AppConfig
 import com.example.lmsnowplaying.settings.NavState
+import com.example.lmsnowplaying.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,13 +87,15 @@ import okhttp3.OkHttpClient
 // closes it. The texts come from the Music and Artist Information plugin on the server, and each
 // section fills in as its answer arrives.
 @Composable
-fun InfoOverview(artist: String, album: String, title: String, coverUrl: String, source: String) {
+fun InfoOverview(artist: String, album: String, title: String, coverUrl: String, source: String, elapsed: Double = 0.0) {
     val trackId = LMS.currentTrackId
     val hasArtist = artist.isNotBlank()
 
     var artistInfo by remember(artist) { mutableStateOf<LMS.ArtistInfo?>(null) }
     var review by remember(artist, album) { mutableStateOf<String?>(null) }
     var lyrics by remember(artist, title) { mutableStateOf<String?>(null) }
+    // The same lyrics with a time per line, when the song has them
+    var synced by remember(artist, title) { mutableStateOf<List<LMS.LyricLine>?>(null) }
     var tracks by remember(trackId) { mutableStateOf<List<LMS.AlbumTrack>?>(null) }
 
     // The album text and the track list are asked by album id when the track is a library track
@@ -114,6 +117,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     }
     LaunchedEffect(artist, title) {
         lyrics = if (hasArtist && title.isNotBlank()) withContext(Dispatchers.IO) { LMS.getLyrics(artist, title) } else ""
+        synced = if (hasArtist && title.isNotBlank() && !lyrics.isNullOrBlank()) withContext(Dispatchers.IO) { LMS.getSyncedLyrics(artist, title) } else null
     }
     LaunchedEffect(albumId) {
         val id = albumId ?: return@LaunchedEffect
@@ -139,6 +143,26 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     var albumSel by remember(artist) { mutableStateOf(-1) }
     var menuIdx by remember(artist) { mutableStateOf(-1) }
     BackHandler(enabled = menuIdx >= 0) { menuIdx = -1 }
+    // Lyrics options menu (gear on the lyrics tab, OK opens it); the values live here so the lyrics follow at once
+    var lyricsMenu by remember { mutableStateOf(false) }
+    // Gear selected on the lyrics tab (Right or Up gets there, Left or Down leaves it)
+    var gearSel by remember { mutableStateOf(false) }
+    LaunchedEffect(active) { gearSel = false }
+    // The gear lets go after the menu closes, or after 5 s of no key
+    LaunchedEffect(lyricsMenu) { if (!lyricsMenu) gearSel = false }
+    LaunchedEffect(gearSel, lyricsMenu) { if (gearSel && !lyricsMenu) { kotlinx.coroutines.delay(5000); gearSel = false } }
+    var lyricsHighlight by remember { mutableStateOf(AppConfig.current.lyricsHighlight) }
+    var lyricsFollow by remember { mutableStateOf(AppConfig.current.lyricsAutoScroll) }
+    val keepOpen = active == 3 && synced != null && lyricsHighlight && lyricsFollow
+    LaunchedEffect(keepOpen) { NavState.infoKeepOpen = keepOpen }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { NavState.infoKeepOpen = false } }
+    BackHandler(enabled = lyricsMenu) { lyricsMenu = false }
+    val toggleLyricsOption: (Int) -> Unit = { which ->
+        if (which == 0) lyricsHighlight = !lyricsHighlight else lyricsFollow = !lyricsFollow
+        val updated = AppConfig.current.copy(lyricsHighlight = lyricsHighlight, lyricsAutoScroll = lyricsFollow)
+        AppConfig.update(updated)
+        scope.launch(Dispatchers.IO) { SettingsRepository.save(appContext, updated) }
+    }
     // OK on an album opens it in Browse on key up (key down would let the key up land on the first track there)
     val openOnUp = remember { BooleanArray(1) }
     val enterHeld = remember { BooleanArray(1) }
@@ -149,7 +173,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     val anchors = remember { IntArray(4) }
     val stepPx = with(LocalDensity.current) { 90.dp.toPx() }
     // Also when the menu closes: its icons had the focus
-    LaunchedEffect(menuIdx >= 0) { if (menuIdx < 0) try { focus.requestFocus() } catch (_: Exception) { } }
+    LaunchedEffect(menuIdx >= 0, lyricsMenu) { if (menuIdx < 0 && !lyricsMenu) try { focus.requestFocus() } catch (_: Exception) { } }
     // Back from the Browse panel that an album opened: the focus returns here
     LaunchedEffect(NavState.showBrowse) { if (!NavState.showBrowse) try { focus.requestFocus() } catch (_: Exception) { } }
 
@@ -180,7 +204,20 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                     return@onPreviewKeyEvent true
                 }
                 // While the menu is open it handles the keys itself
-                if (menuIdx >= 0) return@onPreviewKeyEvent false
+                if (menuIdx >= 0 || lyricsMenu) return@onPreviewKeyEvent false
+                if (active == 3 && synced != null) {
+                    val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                    if ((e.key == Key.DirectionRight || e.key == Key.DirectionUp) && !gearSel) {
+                        if (e.type == KeyEventType.KeyDown) gearSel = true
+                        return@onPreviewKeyEvent true
+                    }
+                    if (gearSel && (e.key == Key.DirectionDown || e.key == Key.DirectionLeft || ok)) {
+                        if (e.type == KeyEventType.KeyDown) {
+                            if (ok) { lyricsMenu = true; enterHeld[0] = true } else gearSel = false
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                }
                 val albumItems = albums.orEmpty()
                 val trackItems = tracks.orEmpty()
                 val size = when (active) { 0 -> albumItems.size; 1 -> trackItems.size; else -> 0 }
@@ -284,15 +321,32 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                 TrackDetails(artist, album, source, isLibrary, tech, techLine)
             }
             else -> InfoSection(title, scrolls[3]) {
-                InfoText(lyrics, loading, none, centered = true)
+                val timed = synced
+                if (timed != null) SyncedLyrics(timed, (elapsed * 1000).toLong(), scrolls[3], lyricsHighlight, lyricsFollow)
+                else InfoText(lyrics, loading, none, centered = true)
             }
         }
         }
+        if (active == 3 && synced != null) {
+            Icon(
+                SettingsMenuIcon, contentDescription = null, tint = Color.White.copy(alpha = if (gearSel) 1f else 0.7f),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 22.dp)
+                    .clip(CircleShape).background(if (gearSel) focusFill(0.35f) else Color.Transparent)
+                    .padding(6.dp).size(18.dp),
+            )
+        }
+        if (lyricsMenu) {
+            LyricsOptions(
+                highlight = lyricsHighlight,
+                follow = lyricsFollow,
+                onToggle = toggleLyricsOption,
+                onClose = { lyricsMenu = false },
+                onBack = { backHeld[0] = true; lyricsMenu = false },
+            )
+        }
         // Menu of the picked album or track, like the track menu in Browse
         if (menuIdx >= 0) {
-            val albumTab = active == 0
-            val pickedAlbum = if (albumTab) albums.orEmpty().getOrNull(albumSel) else null
-            val pickedTrack = if (!albumTab) tracks.orEmpty().getOrNull(albumSel) else null
+            val pickedTrack = if (active != 0) tracks.orEmpty().getOrNull(albumSel) else null
             val run: (String, String?, String?, Int) -> Unit = { cmd, albumTarget, trackTarget, msg ->
                 menuIdx = -1
                 scope.launch {
@@ -306,21 +360,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
             val playNow = stringResource(R.string.action_play_now)
             val playNext = stringResource(R.string.action_play_next)
             val addEnd = stringResource(R.string.action_add_end)
-            if (pickedAlbum != null) {
-                val year = pickedAlbum.year.takeIf { it.isNotBlank() && it != "0" }
-                InfoItemMenu(
-                    coverId = pickedAlbum.artworkId,
-                    title = if (year != null) "${pickedAlbum.name} ($year)" else pickedAlbum.name,
-                    subtitle = artist,
-                    actions = listOf(
-                        Triple(ActionPlayIcon, playNow, { run("load", pickedAlbum.id, null, R.string.folder_album_playing) }),
-                        Triple(ActionNextIcon, playNext, { run("insert", pickedAlbum.id, null, R.string.info_album_next) }),
-                        Triple(ActionAddIcon, addEnd, { run("add", pickedAlbum.id, null, R.string.folder_album_added) }),
-                    ),
-                    onClose = { menuIdx = -1 },
-                    onBack = { backHeld[0] = true; menuIdx = -1 },
-                )
-            } else if (pickedTrack != null) {
+            if (pickedTrack != null) {
                 val wholeAlbum = albumId.orEmpty()
                 InfoItemMenu(
                     coverId = pickedTrack.id,
@@ -340,7 +380,65 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     }
 }
 
-// Menu for one picked album or track: cover, name and the play actions as icons (Left on the first icon closes it).
+@Composable
+private fun LyricsOptions(highlight: Boolean, follow: Boolean, onToggle: (Int) -> Unit, onClose: () -> Unit, onBack: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    var sel by remember { mutableStateOf(0) }
+    var presses by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Exception) { } }
+    // The menu closes by itself after 8 s without a key
+    LaunchedEffect(presses) { kotlinx.coroutines.delay(8000); onClose() }
+    val rows = listOf(
+        stringResource(R.string.settings_lyrics_highlight) to highlight,
+        stringResource(R.string.settings_lyrics_scroll) to follow,
+    )
+    Box(
+        contentAlignment = Alignment.TopEnd,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.4f))
+            .focusRequester(focus)
+            .focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                presses++
+                when (e.key) {
+                    Key.Back -> { onBack(); true }
+                    Key.DirectionLeft -> { onClose(); true }
+                    Key.DirectionUp -> { sel = (sel - 1).coerceAtLeast(0); true }
+                    Key.DirectionDown -> { sel = (sel + 1).coerceAtMost(rows.size - 1); true }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { onToggle(sel); true }
+                    else -> false
+                }
+            }
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(top = 40.dp, end = 24.dp)
+                .widthIn(max = 420.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(menuBackground(Color(0xF2181818)))
+                .padding(8.dp)
+        ) {
+            rows.forEachIndexed { i, (label, on) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (i == sel) focusFill(0.25f) else Color.Transparent)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(if (on) "\u2611" else "\u2610", color = Color.White, fontSize = 20.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(label, color = Color.White, fontSize = 16.sp)
+                }
+            }
+        }
+    }
+}
+
+// Menu for one picked track: cover, name and the play actions as icons (Left on the first icon closes it).
 @Composable
 private fun InfoItemMenu(
     coverId: String,
@@ -552,6 +650,47 @@ private fun InfoText(text: String?, loading: String, none: String, centered: Boo
         textAlign = if (centered) TextAlign.Center else TextAlign.Start,
         modifier = Modifier.fillMaxWidth()
     )
+}
+
+// Lyrics with a time per line: the line that is sung is marked and the list follows it, like Material.
+// A line without text is a pause: the mark stays on the line that was sung last.
+@Composable
+private fun ColumnScope.SyncedLyrics(lines: List<LMS.LyricLine>, elapsedMs: Long, scroll: ScrollState, highlight: Boolean, follow: Boolean) {
+    var cur = -1
+    for (i in lines.indices) {
+        if (lines[i].timeMs > elapsedMs) break
+        if (lines[i].text.isNotBlank()) cur = i
+    }
+    // After the last sung line the mark moves on (the song's closing timestamp), as in Material
+    var passed = -1
+    for (i in lines.indices) if (lines[i].timeMs <= elapsedMs) passed = i
+    if (cur >= 0 && passed > cur && lines.drop(cur + 1).none { it.text.isNotBlank() }) cur = -1
+    val tops = remember(lines) { IntArray(lines.size) }
+    val lead = with(LocalDensity.current) { 140.dp.toPx() }.toInt()
+    LaunchedEffect(cur, follow) {
+        if (follow && cur >= 0) scroll.animateScrollTo((tops[cur] - lead).coerceAtLeast(0))
+    }
+    lines.forEachIndexed { i, l ->
+        if (l.text.isBlank()) {
+            Spacer(Modifier.height(18.dp).onGloballyPositioned { tops[i] = it.positionInParent().y.toInt() })
+        } else {
+            val on = highlight && i == cur
+            Text(
+                text = l.text,
+                color = Color.White.copy(alpha = if (!highlight || on) 0.95f else 0.7f),
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { tops[i] = it.positionInParent().y.toInt() }
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (on) focusFill(0.25f) else Color.Transparent)
+                    .padding(vertical = 3.dp)
+            )
+        }
+    }
 }
 
 // One album of the artist; when picked, the actions to play it show right under it.

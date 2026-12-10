@@ -204,6 +204,8 @@ object LMS{
     // Server id of the track now playing (set by update(); not a number for streams).
     @Volatile
     var currentTrackId: String = ""
+    // Track number of the playing track (0 = none, e.g. a stream)
+    var currentTrackNum: Int = 0
 
     // One-line technical info of the stream as the player receives it, in Material's order
     // (bitrate, bit depth, sample rate, replay gain, type). Set by update(), shown by TrackInfoLine.
@@ -709,7 +711,7 @@ object LMS{
             // remote sources - internet radio, Spotify/Tidal-style plugins -
             // carry their own cover art; those tracks have no local coverid
             // and no real library track_id to look up via songinfo at all.
-            val reqString = "{\"method\": \"slim.request\", \"params\": [\"$playerMAC\", [\"status\", \"-\",1,\"tags:bacly4KuorIT\"]]}"
+            val reqString = "{\"method\": \"slim.request\", \"params\": [\"$playerMAC\", [\"status\", \"-\",1,\"tags:bacly4KuorITt\"]]}"
             val requestBody = reqString.toRequestBody("application/json".toMediaTypeOrNull())
             val res = lmsApi.getCurrentSong(requestBody)
             val jsonData: String? = res.body()?.string()
@@ -738,6 +740,7 @@ object LMS{
                 trackUrl = firstResult.optString("url", "")
                 val id = firstResult.optString("id", "")
                 currentTrackId = id
+                currentTrackNum = firstResult.optString("tracknum", "").toIntOrNull() ?: 0
                 techLineFlow.value = buildTechLine(playerMAC, getObject, firstResult, id)
                 techSourceFlow.value = sourceName(trackUrl)
                 Log.w(TAG, "update: id=\"$id\" title=\"$title\" coverid=\"$coverid\" artwork_url=\"$artworkUrl\"")
@@ -774,6 +777,7 @@ object LMS{
             } catch (e: JSONException) {
                 techLineFlow.value = ""
                 techSourceFlow.value = ""
+                currentTrackNum = 0
                 Log.w(TAG, "update: parsing playlist_loop/songinfo failed: ${e.message}")
                 return@safeCall listOf(title, artist, coverid, portraitId, album, year, artworkUrl, trackUrl)
             }
@@ -2462,6 +2466,23 @@ object LMS{
     suspend fun getLyrics(artist: String, title: String): String = safeCall("getLyrics", "") {
         rpcPlayer("", listOf("musicartistinfo", "lyrics", "artist:$artist", "title:$title"))
             .optString("lyrics", "").trim()
+    }
+
+    // One line of timed lyrics: when it is sung (ms from the start) and its text (empty = a pause)
+    data class LyricLine(val timeMs: Long, val text: String)
+
+    // Lyrics with a time for every line (LRC, from the Music & Artist Information plugin), or null when
+    // the song only has plain text
+    suspend fun getSyncedLyrics(artist: String, title: String): List<LyricLine>? = safeCall<List<LyricLine>?>("getSyncedLyrics", null) {
+        val raw = rpcPlayer("", listOf("musicartistinfo", "lyrics", "artist:$artist", "title:$title", "timestamps:1"))
+            .optString("lyrics", "")
+        val timed = Regex("""^\[(\d+):(\d+)(?:[.:](\d+))?]\s*(.*)$""")
+        val lines = raw.split('\n').mapNotNull { l ->
+            val m = timed.find(l.trim()) ?: return@mapNotNull null
+            val frac = m.groupValues[3].padEnd(3, '0').take(3).toLong()
+            LyricLine(m.groupValues[1].toLong() * 60000 + m.groupValues[2].toLong() * 1000 + frac, m.groupValues[4].trim())
+        }
+        if (lines.count { it.text.isNotBlank() } >= 2) lines else null
     }
 
     // Album id of a library track (tag "e"). Do not add the artist id tag "s" here: on this

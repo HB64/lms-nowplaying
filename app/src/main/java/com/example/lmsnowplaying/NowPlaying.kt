@@ -144,6 +144,9 @@ fun PlayerScreen(){
     var songName by remember { mutableStateOf("Song Name") }
     var artistName by remember { mutableStateOf("Artist") }
     var albumName by remember { mutableStateOf("") }
+    var trackNum by remember { mutableStateOf(0) }
+    // artwork_url the cover was made from: a stream sends its station logo first and the real cover a bit later
+    var shownArtworkUrl by remember { mutableStateOf("") }
     var albumYear by remember { mutableStateOf("") }
     var jellyfinArtUrl by remember { mutableStateOf("")}
     var lmsArtUrl by remember { mutableStateOf("")}
@@ -206,6 +209,9 @@ fun PlayerScreen(){
     // Vertical center (in pixels) of the player buttons row, so the Queue
     // button can sit at the same height. -1 until it has been measured.
     var controlsCenterYpx by remember { mutableStateOf(-1f) }
+    // Horizontal centres of the Play button and of the played time: a stream's time is placed exactly above Play
+    var playCenterXpx by remember { mutableStateOf(-1f) }
+    var timeCenterXpx by remember { mutableStateOf(-1f) }
 
     // False while a stream or a batch plays: the replace-next button is hidden
     var canReplace by remember { mutableStateOf(true) }
@@ -313,8 +319,10 @@ fun PlayerScreen(){
                         jellyfinArtUrl = ""
                         return@launch
                     }
-                    if (_songName == "" || (_songName == currentSong && albumArtUrl.isNotEmpty())) return@launch
+                    if (_songName == "" || (_songName == currentSong && albumArtUrl.isNotEmpty() && _artworkUrl == shownArtworkUrl)) return@launch
                     currentSong = _songName
+                    shownArtworkUrl = _artworkUrl
+                    trackNum = LMS.currentTrackNum
                     songName = _songName
                     albumName = _albumName
                     albumYear = _albumYear
@@ -492,6 +500,7 @@ fun PlayerScreen(){
             // and focus goes back to the play button.
             if (NavState.showBrowse || NavState.showQueue || NavState.showInfo) {
                 // The info view is for reading, so it stays open longer
+                if (NavState.showInfo && NavState.infoKeepOpen) continue
                 if (idle > (if (NavState.showInfo) 120_000 else 15_000)) {
                     NavState.showBrowse = false
                     NavState.showQueue = false
@@ -637,7 +646,7 @@ fun PlayerScreen(){
                 // The text block is centred against the cover, whatever the cover size
                 Column(verticalArrangement = Arrangement.Center, modifier = Modifier.weight(1f).height((240 + 20 * AppConfig.current.npCoverStep).dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(songName, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+                        Text(if (AppConfig.current.showTrackNumber && trackNum > 0) "%02d \u2022 %s".format(trackNum, songName) else songName, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .weight(1f)
@@ -689,7 +698,9 @@ fun PlayerScreen(){
                             buildAnnotatedString {
                                 if (AppConfig.current.showByFrom) withStyle(SpanStyle(color = mutedWhite)) { append("$fromLabel ") }
                                 withStyle(SpanStyle(color = Color.White)) {
-                                    append(if (albumYear.isNotBlank() && albumYear != "0") "$albumName ($albumYear)" else albumName)
+                                    // Some streams send the album as "| Name": shown as a bullet, like Material
+                                    val shownAlbum = if (albumName.startsWith("|")) "\u2022 " + albumName.trimStart('|', ' ') else albumName
+                                    append(if (albumYear.isNotBlank() && albumYear != "0") "$shownAlbum ($albumYear)" else shownAlbum)
                                 }
                             },
                             fontSize = (14 + 2 * AppConfig.current.npTextStep).sp,
@@ -751,20 +762,28 @@ fun PlayerScreen(){
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 80.dp)
             ) {
-                Text(formatDuration(seekTarget ?: elapsedTime), color = Color.White, fontSize = 14.sp)
-                Spacer(modifier = Modifier.size(12.dp))
+                Text(
+                    formatDuration(seekTarget ?: elapsedTime), color = Color.White, fontSize = 14.sp,
+                    modifier = Modifier
+                        .onGloballyPositioned { timeCenterXpx = it.positionInRoot().x + it.size.width / 2f }
+                        .offset {
+                            val dx = if (trackDuration <= 0.0 && playCenterXpx >= 0f && timeCenterXpx >= 0f) playCenterXpx - timeCenterXpx else 0f
+                            androidx.compose.ui.unit.IntOffset(dx.toInt(), 0)
+                        }
+                )
+                // A stream has no length: only the played time shows, in the middle
+                if (trackDuration > 0.0) Spacer(modifier = Modifier.size(12.dp))
                 // Progress bar with a position dot. The track is a neutral
                 // translucent white (not a tint of the accent), so the bar
                 // stays readable on any blurred background; the dot has a
                 // soft dark rim so it shows up on light bars too.
                 androidx.compose.foundation.Canvas(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(16.dp)
+                    modifier = (if (trackDuration > 0.0) Modifier.weight(1f).height(16.dp) else Modifier.size(0.dp))
                         .onKeyEvent { event ->
                             if (event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || trackDuration <= 0.0 || stopped) return@onKeyEvent false
                             val dir = when (event.key) {
@@ -787,6 +806,8 @@ fun PlayerScreen(){
                         }
                         .focusable(enabled = trackDuration > 0.0 && !stopped, interactionSource = seekSource)
                 ) {
+                    // A stream has no length: no bar to run
+                    if (trackDuration <= 0.0) return@Canvas
                     val barHeight = (if (seekFocused) 8.dp else 4.dp).toPx()
                     val dotRadius = (if (seekFocused) 7.5.dp else 3.5.dp).toPx()
                     val centerY = size.height / 2f
@@ -813,8 +834,11 @@ fun PlayerScreen(){
                     drawCircle(color = Color.Black.copy(alpha = 0.35f), radius = dotRadius + 1.dp.toPx(), center = dotCenter)
                     drawCircle(color = if (tinted) animatedAccent else Color.White, radius = dotRadius, center = dotCenter)
                 }
-                Spacer(modifier = Modifier.size(12.dp))
-                Text(formatDuration(trackDuration), color = Color.White, fontSize = 14.sp)
+                // Streams have no length: no total, as in Material
+                if (trackDuration > 0.0) {
+                    Spacer(modifier = Modifier.size(12.dp))
+                    Text(formatDuration(trackDuration), color = Color.White, fontSize = 14.sp)
+                }
             }
 
             Spacer(modifier = Modifier.size(12.dp))
@@ -988,6 +1012,7 @@ fun PlayerScreen(){
                 FocusIconButton(
                     size = 52.dp,
                     modifier = Modifier
+                        .onGloballyPositioned { playCenterXpx = it.positionInRoot().x + it.size.width / 2f }
                         .focusRequester(playFocusRequester)
                         .onPreviewKeyEvent { e ->
                             val k = e.key
@@ -1175,7 +1200,7 @@ fun PlayerScreen(){
                 .align(Alignment.TopStart)
                 .fillMaxSize()
                 .padding(top = 64.dp)) {
-                com.example.lmsnowplaying.composable.InfoOverview(artistName, albumName, songName, albumArtUrl, streamService)
+                com.example.lmsnowplaying.composable.InfoOverview(artistName, albumName, songName, albumArtUrl, streamService, elapsedTime)
             }
         }
 

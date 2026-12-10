@@ -33,6 +33,9 @@
     <string name="settings_track_info_button">Track info button</string>
     <string name="settings_track_info">Track info</string>
     <string name="settings_cover_color">Cover colour theme</string>
+    <string name="settings_track_number">Track number before title</string>
+    <string name="settings_lyrics_highlight">Highlight current lyrics line</string>
+    <string name="settings_lyrics_scroll">Auto-scroll lyrics</string>
     <string name="settings_info_open">Open info with</string>
     <string name="settings_info_button">Button</string>
     <string name="settings_info_title">Title</string>
