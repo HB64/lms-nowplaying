@@ -378,7 +378,7 @@ fun PlayerScreen(){
                             var tempName = _artistName
                             tempName = tempName.replace(" ", "%20").replace("&", "%26")
                             jellyfinArtUrl = if(!_artistName.contains("[!\"#$%'()*+,-./:;\\\\<=>?@\\[\\]^_`{|}~]".toRegex())){
-                                "${AppConfig.current.jellyfinUrl}/Artists/$tempName/Images/Backdrop/0"
+                                "${AppConfig.current.jellyfinUrl}/Artists/$tempName/Images/Backdrop/${JellyfinApi.GetBackdropIndex(_artistName)}"
                             }else{
                                 JellyfinApi.GetArtistUrl(_artistName) ?: ""
                             }
@@ -406,7 +406,7 @@ fun PlayerScreen(){
                         var tempName = _artistName
                         tempName = tempName.replace(" ", "%20").replace("&", "%26")
                         jellyfinArtUrl = if (!skipArtistBackdrop(_artistName) && _artistName != "" && !_artistName.contains("[!\"#$%'()*+,-./:;\\\\<=>?@\\[\\]^_`{|}~]".toRegex())){
-                            "${AppConfig.current.jellyfinUrl}/Artists/$tempName/Images/Backdrop/0"
+                            "${AppConfig.current.jellyfinUrl}/Artists/$tempName/Images/Backdrop/${JellyfinApi.GetBackdropIndex(_artistName)}"
                         }else{
                             ""
                         }

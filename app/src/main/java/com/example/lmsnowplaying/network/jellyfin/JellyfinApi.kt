@@ -65,6 +65,49 @@ object JellyfinApi {
         }
     }
 
+    // Backdrops of an artist: every one comes by once, in random order, before a new round starts
+    // (the first of a new round is never the last of the round before).
+    private val lastBackdrop = HashMap<String, Int>()
+    private val backdropCount = HashMap<String, Int>()
+    private val backdropBag = HashMap<String, ArrayDeque<Int>>()
+
+    private fun pickBackdrop(artistName: String, count: Int): Int {
+        val key = artistName.lowercase()
+        if (backdropCount[key] != count) { backdropBag.remove(key); lastBackdrop.remove(key) }
+        backdropCount[key] = count
+        if (count <= 1) return 0
+        var bag = backdropBag[key]
+        if (bag == null || bag.isEmpty()) {
+            val round = (0 until count).shuffled().toMutableList()
+            val last = lastBackdrop[key]
+            if (last != null && round.first() == last) round.add(round.removeAt(0))
+            bag = ArrayDeque(round)
+            backdropBag[key] = bag
+        }
+        val next = bag.removeFirst()
+        lastBackdrop[key] = next
+        return next
+    }
+
+    // Backdrop number to use for this artist now (0 when Jellyfin has one or none, or cannot be asked).
+    suspend fun GetBackdropIndex(artistName: String): Int {
+        if (!::ApiClient.isInitialized) return 0
+        val known = backdropCount[artistName.lowercase()]
+        if (known != null) return pickBackdrop(artistName, known)
+        return try {
+            withContext(Dispatchers.IO) {
+                val found = ApiClient.artistsApi.getArtists(searchTerm = artistName, limit = 10).content.items.orEmpty()
+                    .filter { it.name.equals(artistName, ignoreCase = true) }
+                val artist = found.firstOrNull { !it.backdropImageTags.isNullOrEmpty() } ?: found.firstOrNull()
+                pickBackdrop(artistName, artist?.backdropImageTags?.size ?: 0)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            0
+        }
+    }
+
     suspend fun GetArtistUrl(artistName: String): String?{
 
         // Jellyfin not set up (see SetAPIToken): nothing to look up.
@@ -83,7 +126,10 @@ object JellyfinApi {
                 .filter { it.name.equals(artistName, ignoreCase = true) }
             val artist = found.firstOrNull { !it.backdropImageTags.isNullOrEmpty() } ?: found.firstOrNull()
             if(artist != null){
-                imageUrl = imageApi.getItemImageUrl(itemId = artist.id, imageType = ImageType.BACKDROP)
+                imageUrl = imageApi.getItemImageUrl(
+                    itemId = artist.id, imageType = ImageType.BACKDROP,
+                    imageIndex = pickBackdrop(artistName, artist.backdropImageTags?.size ?: 0),
+                )
             }else{
                 val search = searchApi.getSearchHints(searchTerm = artistName, includeItemTypes = setOf(BaseItemKind.MUSIC_ARTIST))
                 if(search.content.searchHints.isNotEmpty()){
