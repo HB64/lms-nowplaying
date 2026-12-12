@@ -90,6 +90,8 @@ object NavState {
 
     // True while the info view (artist, album and lyrics, opened from the toolbar) is showing.
     var showInfo by mutableStateOf(false)
+    // The selected player is playing: the screen stays on only then, so the Android screensaver can start on pause
+    var playing by mutableStateOf(false)
     // Info view shows timed lyrics: it stays open (no idle close)
     var infoKeepOpen by mutableStateOf(false)
 

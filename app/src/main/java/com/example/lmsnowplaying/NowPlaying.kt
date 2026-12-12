@@ -119,8 +119,8 @@ import okhttp3.OkHttpClient
 @Preview(heightDp = 540, widthDp = 960)
 fun SecondaryScreen(){
     val currentView = LocalView.current
-    DisposableEffect(Unit){
-        currentView.keepScreenOn = true
+    DisposableEffect(NavState.playing){
+        currentView.keepScreenOn = NavState.playing
         onDispose {
             currentView.keepScreenOn = false
         }
@@ -154,6 +154,7 @@ fun PlayerScreen(){
     var albumArtUrl by remember { mutableStateOf("")}
     var streamService by remember { mutableStateOf("") }
     var playing by remember { mutableStateOf(LMS.isPlaying) }
+    LaunchedEffect(playing) { NavState.playing = playing }
     var elapsedTime by remember { mutableStateOf(LMS.elapsedTime) }
     // Player stopped: the bar stays at 0:00 and cannot be moved (the server would start at the beginning anyway)
     var stopped by remember { mutableStateOf(LMS.isStopped) }

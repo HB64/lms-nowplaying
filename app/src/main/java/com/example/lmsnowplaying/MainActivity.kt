@@ -285,10 +285,22 @@ class MainActivity : ComponentActivity() {
         if (cfg.localPlayerAutoStart) LocalPlayer.start(this, cfg.localPlayerApp)
     }
 
+    // Set when the user leaves the app (Home, recents). That and the device going to sleep (TV off) count
+    // as an exit below; the screensaver starting does not.
+    private var leftByUser = false
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        leftByUser = true
+    }
+
     override fun onStop() {
         super.onStop()
+        val byUser = leftByUser
+        leftByUser = false
+        val asleep = !(getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
         // Going to the installer is no exit: leave the players alone
-        if (NavState.leavingForInstall) return
+        if (NavState.leavingForInstall || !(byUser || asleep)) return
         val app = AppConfig.current.localPlayerApp
         if (app != SettingsRepository.LOCAL_PLAYER_NONE && AppConfig.current.localPlayerStopOnExit) {
             LocalPlayer.stop(this, app)
