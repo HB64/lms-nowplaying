@@ -1,5 +1,5 @@
 # Logitech Media Server Now Playing
-Android TV app to show the current playing song from your Logitech Media Server (Lyrion) instance.
+Android TV app to show the current playing song from your Lyrion Media Server (LMS) -formerly known as Logitech Media Server instance.
 
 If you have a Jellyfin instance, you can provide the credentials to grab the backdrop image. Otherwise it defaults to showing the album art.
 
