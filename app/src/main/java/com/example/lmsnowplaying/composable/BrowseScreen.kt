@@ -748,6 +748,7 @@ fun BrowseScreen() {
                     load = { LMS.getArtistsByGenre(chosenGenre?.id ?: "") },
                     onLoaded = { genreArtists = it },
                     emptyText = stringResource(R.string.browse_no_artists),
+                    artistImages = true,
                     listState = genreArtistListState,
                     selectedIndex = selectedGenreArtistIndex,
                     onSelect = { index ->
@@ -2545,7 +2546,10 @@ private fun LoadedList(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     focusKey: String = "",
+    // Artist lists show the artist's picture in front of the name
+    artistImages: Boolean = false,
 ) {
+    val imageLoader = rememberLmsImageLoader()
     LaunchedEffect(items == null) {
         if (items == null) {
             onLoaded(withContext(Dispatchers.IO) { load() })
@@ -2569,7 +2573,15 @@ private fun LoadedList(
 
     HintLazyColumn(state = listState) {
         items(items.size) { index ->
-            BrowseRow(
+            if (artistImages) ThumbRow(
+                text = items[index].name,
+                imageUrl = artistImageUrl(items[index]),
+                placeholder = Icons.Filled.Person,
+                round = true,
+                imageLoader = imageLoader,
+                onClick = { onSelect(index) },
+                modifier = (if (index == selectedIndex) Modifier.focusRequester(startFocus) else Modifier).trackFocus(focusKey, index)
+            ) else BrowseRow(
                 text = items[index].name,
                 onClick = { onSelect(index) },
                 modifier = (if (index == selectedIndex) Modifier.focusRequester(startFocus) else Modifier).trackFocus(focusKey, index)
@@ -2767,8 +2779,8 @@ private fun SearchPanel(
             if (results.artists.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.browse_artists) + " (${results.artists.size})") }
                 items(shownArtists.size) { i ->
-                    // No artist photos available: generic round placeholder
-                    ThumbRow(shownArtists[i].name, imageUrl = null, placeholder = Icons.Filled.Person,
+                    // The artist's picture when there is one; the round placeholder shows while loading and when there is none
+                    ThumbRow(shownArtists[i].name, imageUrl = artistImageUrl(shownArtists[i]), placeholder = Icons.Filled.Person,
                         round = true, imageLoader = imageLoader,
                         onClick = { onArtist(shownArtists[i]) },
                         modifier = if (i == 0) Modifier.focusRequester(firstResultFocus) else Modifier)
@@ -2843,6 +2855,14 @@ private fun radioImageUrl(path: String): String? = when {
 }
 
 // Small cover picture address for a cover id / artwork track id, or null if unknown.
+// Artist picture like Material: the artist's own picture in Lyrion, else the Music & Artist Information one
+internal fun artistImageUrl(artist: BrowseItem): String? {
+    val base = AppConfig.current.lmsUrl
+    return if (artist.portraitId.isNotBlank()) "$base/contributor/${artist.portraitId}/image_150x150_f"
+    else if (artist.id.isNotBlank()) "$base/imageproxy/mai/artist/${artist.id}/image_150x150_f"
+    else null
+}
+
 internal fun coverUrl(id: String): String? =
     if (id.isBlank()) null else "${AppConfig.current.lmsUrl}/music/$id/cover_80x80_o.jpg"
 
@@ -2890,8 +2910,8 @@ internal fun ThumbRow(
                 .background(if (tinted) Color.Transparent else Color.White.copy(alpha = 0.1f))
         ) {
             // Placeholder icon underneath; the picture covers it once loaded
-            // A transparent svg would show the placeholder through it, so hide it once the svg is in
-            if (!(tinted && svgLoaded)) Icon(
+            // A picture with transparent parts would show the placeholder through it, so hide it once the picture is in
+            if (!svgLoaded) Icon(
                 imageVector = placeholder,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.5f),
@@ -2907,7 +2927,7 @@ internal fun ThumbRow(
                     contentScale = if (tinted) ContentScale.Fit else ContentScale.Crop,
                     colorFilter = if (tinted) androidx.compose.ui.graphics.ColorFilter.tint(Color.White) else null,
                     onError = { if (tintWhite) svgFailed = true },
-                    onSuccess = { if (tintWhite) svgLoaded = true },
+                    onSuccess = { svgLoaded = true },
                     modifier = if (tinted) Modifier.fillMaxSize().padding(4.dp) else Modifier.fillMaxSize()
                 )
             }
@@ -2989,6 +3009,7 @@ private fun ArtistList(
     onSelect: (Int) -> Unit,
     focusKey: String = "",
 ) {
+    val imageLoader = rememberLmsImageLoader()
     LaunchedEffect(Unit) {
         if (artists == null) {
             onLoaded(withContext(Dispatchers.IO) { LMS.getArtists(count = 100000, role = role) })
@@ -3035,8 +3056,12 @@ private fun ArtistList(
     Row {
         HintLazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             items(artists.size) { index ->
-                BrowseRow(
+                ThumbRow(
                     text = artists[index].name,
+                    imageUrl = artistImageUrl(artists[index]),
+                    placeholder = Icons.Filled.Person,
+                    round = true,
+                    imageLoader = imageLoader,
                     onClick = { onSelect(index) },
                     modifier = (if (index == selectedIndex) Modifier.focusRequester(startFocus) else Modifier).trackFocus(focusKey, index)
                 )

@@ -48,6 +48,8 @@ data class BrowseItem(
     val openable: Boolean = false,
     // For albums of a streaming service: its name in lower case ("qobuz", "deezer"); empty for local albums.
     val service: String = "",
+    // For artists: id of the artist's own picture in Lyrion (LMS 9.1+); empty when it has none.
+    val portraitId: String = "",
 )
 
 // The streaming service of an album, from the prefix of its external id ("qobuz:album:123" -> "qobuz").
@@ -1216,6 +1218,13 @@ object LMS{
                 }
             } catch (e: Exception) { emptyMap() }
 
+            // Artist pictures: the portrait ids, matched by id like the covers above
+            val portraits = try {
+                val loop = rpcLoop(listOf<Any>("artists", 0, count, "search:$term", "tags:4s") + libraryParam(), "artists_loop")
+                (0 until loop.length()).associate { loop.getJSONObject(it).let { o -> o.optString("id") to o.optString("portraitid") } }
+            } catch (e: Exception) { emptyMap() }
+            val artistsOut = artists.map { it.copy(portraitId = portraits[it.id] ?: "") }
+
             // Albums that contain a matching track: show that track instead of
             // the artist, so the right album is recognised at a glance.
             val matchByAlbum = HashMap<String, MutableList<String>>()
@@ -1242,7 +1251,7 @@ object LMS{
                 val i = trackInfo[it.id]
                 it.copy(coverId = i?.first ?: "", subtitle = i?.second ?: "", trackNum = i?.third ?: 0)
             }
-            SearchResults(artists, albumsOut, tracksOut)
+            SearchResults(artistsOut, albumsOut, tracksOut)
         }
     }
 
@@ -2307,10 +2316,10 @@ object LMS{
 
     suspend fun getArtistsByGenre(genreId: String, count: Int = 5000): List<BrowseItem> {
         return safeCall("getArtistsByGenre", emptyList()) {
-            val loop = rpcLoop(listOf<Any>("artists", 0, count, "genre_id:$genreId") + libraryParam(), "artists_loop")
+            val loop = rpcLoop(listOf<Any>("artists", 0, count, "genre_id:$genreId", "tags:4s") + libraryParam(), "artists_loop")
             (0 until loop.length()).map {
                 val o = loop.getJSONObject(it)
-                BrowseItem(o.optString("id"), o.optString("artist"))
+                BrowseItem(o.optString("id"), o.optString("artist"), portraitId = o.optString("portraitid"))
             }
         }
     }
@@ -2347,7 +2356,7 @@ object LMS{
     suspend fun getArtists(count: Int = 500, role: String = ""): List<BrowseItem> {
         return safeCall("getArtists", emptyList()) {
             val roleParam = (if (role.isNotEmpty()) ", \"role_id:$role\"" else "") + libraryJson()
-            val reqString = "{\"method\": \"slim.request\", \"params\": [\"\", [\"artists\", 0, $count$roleParam]]}"
+            val reqString = "{\"method\": \"slim.request\", \"params\": [\"\", [\"artists\", 0, $count$roleParam, \"tags:4s\"]]}"
             val requestBody = reqString.toRequestBody("application/json".toMediaTypeOrNull())
             val res = lmsApi.browseArtists(requestBody)
             val jsonData: String? = res.body()?.string()
@@ -2357,7 +2366,7 @@ object LMS{
             val list = mutableListOf<BrowseItem>()
             for (i in 0 until loop.length()) {
                 val item = loop.getJSONObject(i)
-                list.add(BrowseItem(item.optString("id"), item.optString("artist")))
+                list.add(BrowseItem(item.optString("id"), item.optString("artist"), portraitId = item.optString("portraitid")))
             }
             list
         }
