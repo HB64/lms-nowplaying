@@ -54,6 +54,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.input.key.onKeyEvent
@@ -816,7 +817,11 @@ fun PlayerScreen(){
                     // Cover colour theme: what is still to come is a lighter shade of the played colour, the dot has the played colour
                     val tinted = AppConfig.current.coverColor && animatedAccent != Color.White
                     drawRoundRect(
-                        color = if (tinted) androidx.compose.ui.graphics.lerp(animatedAccent, Color.White, 0.5f).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.3f),
+                        color = if (tinted) {
+                            // A light played colour gets a dim rest of the same colour, a dark one a lighter rest, so the two stay apart
+                            if (animatedAccent.luminance() > 0.4f) animatedAccent.copy(alpha = 0.3f)
+                            else androidx.compose.ui.graphics.lerp(animatedAccent, Color.White, 0.5f).copy(alpha = 0.85f)
+                        } else Color.White.copy(alpha = 0.3f),
                         topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - barHeight / 2f),
                         size = androidx.compose.ui.geometry.Size(size.width, barHeight),
                         cornerRadius = radius,

@@ -172,6 +172,7 @@
     <string name="info_source_local">Lokaal</string>
     <string name="info_tab_lyrics">Songtekst</string>
     <string name="info_overview_none">Geen relevante informatie gevonden.</string>
+    <string name="info_lyrics_none">Geen songtekst gevonden.</string>
     <string name="common_loading">Laden…</string>
     <string name="common_no_player">Geen speler geselecteerd</string>
     <string name="common_no_answer">Geen antwoord van de server, het kan nog starten</string>

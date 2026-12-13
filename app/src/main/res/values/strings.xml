@@ -172,6 +172,7 @@
     <string name="info_source_local">Local</string>
     <string name="info_tab_lyrics">Lyrics</string>
     <string name="info_overview_none">No relevant information found.</string>
+    <string name="info_lyrics_none">No lyrics found.</string>
     <string name="common_loading">Loading…</string>
     <string name="common_no_player">No player selected</string>
     <string name="common_no_answer">No answer from the server, it may still start</string>

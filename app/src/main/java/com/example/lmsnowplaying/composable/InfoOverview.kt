@@ -323,7 +323,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
             else -> InfoSection(title, scrolls[3]) {
                 val timed = synced
                 if (timed != null) SyncedLyrics(timed, (elapsed * 1000).toLong(), scrolls[3], lyricsHighlight, lyricsFollow)
-                else InfoText(lyrics, loading, none, centered = true)
+                else InfoText(lyrics, loading, stringResource(R.string.info_lyrics_none), centered = true)
             }
         }
         }
