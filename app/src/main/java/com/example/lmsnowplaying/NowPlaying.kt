@@ -220,6 +220,26 @@ fun PlayerScreen(){
 
     // Auto Mix plugin that is on while a stream plays (shows the start-mix button)
     var streamMixPlugin by remember { mutableStateOf<com.example.lmsnowplaying.network.logitechmediaserver.MixPlugin?>(null) }
+    val mediaContext = LocalContext.current.applicationContext
+
+    fun publishMediaState() {
+        val mac = LMS.playerMac
+        if (mac == "00:00:00:00:00:00" || mac != shownMac || songName.isBlank() || songName == "Song Name" || stopped || LMS.queueEmpty) {
+            LmsMediaSessionService.clear(mediaContext)
+            return
+        }
+        LmsMediaSessionService.publish(
+            context = mediaContext,
+            playerMac = mac,
+            title = songName,
+            artist = artistName,
+            album = albumName,
+            artworkUrl = albumArtUrl,
+            durationSeconds = trackDuration,
+            positionSeconds = elapsedTime,
+            playing = playing,
+        )
+    }
 
     LaunchedEffect(Unit){
         while (true){
@@ -245,6 +265,7 @@ fun PlayerScreen(){
                     // Don't let a poll that is still in flight undo a fresh seek
                     if (System.currentTimeMillis() - lastSeekAt > 1500) elapsedTime = LMS.elapsedTime
                     trackDuration = LMS.trackDuration
+                    publishMediaState()
                     val deviceMode = DeviceVolume.active()
                     NavState.deviceVolumeMode = deviceMode
                     NavState.volumeAdjustable = LMS.volumeControl || deviceMode
@@ -319,6 +340,7 @@ fun PlayerScreen(){
                         lmsArtUrl = ""
                         artistDefaultArtUrl = ""
                         jellyfinArtUrl = ""
+                        LmsMediaSessionService.clear(mediaContext)
                         return@launch
                     }
                     if (_songName == "" || (_songName == currentSong && albumArtUrl.isNotEmpty() && _artworkUrl == shownArtworkUrl)) return@launch
@@ -415,6 +437,7 @@ fun PlayerScreen(){
 
                         println("DEBUG_ART (remote) artist=$_artistName artwork=$_artworkUrl jellyfin=$jellyfinArtUrl")
                     }
+                    publishMediaState()
                 }
 
                 CoroutineScope(Dispatchers.IO).launch {
@@ -444,6 +467,7 @@ fun PlayerScreen(){
                 playing = false
                 elapsedTime = 0.0
                 trackDuration = 0.0
+                LmsMediaSessionService.clear(mediaContext)
             }
             delay(2000)
         }

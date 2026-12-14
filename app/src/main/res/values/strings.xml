@@ -1,5 +1,12 @@
 <resources>
     <string name="app_name">LMS Now Playing</string>
+    <string name="notification_channel_playback">Playback</string>
+    <string name="notification_channel_playback_description">Current track and playback controls</string>
+    <string name="notification_restoring_playback">Restoring playback information…</string>
+    <string name="notification_previous">Previous</string>
+    <string name="notification_play">Play</string>
+    <string name="notification_pause">Pause</string>
+    <string name="notification_next">Next</string>
 
     <string name="settings_title">Lyrion Now Playing — setup</string>
     <string name="settings_lms_section">Lyrion / Logitech Media Server</string>
