@@ -121,7 +121,13 @@ class LmsMediaSessionService : Service() {
             if (service != null) {
                 service.mainHandler.post { service.receiveSnapshot(intent) }
             } else {
-                ContextCompat.startForegroundService(context.applicationContext, intent)
+                try {
+                    ContextCompat.startForegroundService(context.applicationContext, intent)
+                } catch (_: IllegalStateException) {
+                    // Android may reject a foreground-service start from the background; a later update can retry.
+                } catch (_: SecurityException) {
+                    // Keep a platform restriction from crashing the playback UI.
+                }
             }
         }
 
@@ -141,7 +147,6 @@ class LmsMediaSessionService : Service() {
             }
         }
 
-        fun hasActiveSession(): Boolean = activeSession
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -176,6 +181,7 @@ class LmsMediaSessionService : Service() {
                 override fun onStop() = runPlayerCommand(ACTION_PAUSE)
             }, mainHandler)
             setSessionActivity(createContentIntent())
+            // Android routes media keys to its selected session; this callback only handles keys routed here.
             setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
         }
         pollJob = serviceScope.launch {

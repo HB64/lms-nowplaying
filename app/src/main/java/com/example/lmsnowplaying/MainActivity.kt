@@ -89,12 +89,11 @@ class MainActivity : ComponentActivity() {
         }
         // The player app on this device stops together with LMSNP
         if (AppConfig.current.localPlayerStopOnExit) LocalPlayer.stop(this, AppConfig.current.localPlayerApp)
+        // Explicit Exit ends LMSNP even when the remote Lyrion player is left playing.
+        LmsMediaSessionService.clear(this)
         // Remove the task before ending the process: killing it while the
         // activity is still in the task makes Android restart the app.
         finishAndRemoveTask()
-        // A foreground media session must outlive the Activity when the user
-        // has chosen not to put the Lyrion player into standby.
-        if (!AppConfig.current.standbyOnExit && LmsMediaSessionService.hasActiveSession()) return
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ exitProcess(0) }, 500)
     }
 
