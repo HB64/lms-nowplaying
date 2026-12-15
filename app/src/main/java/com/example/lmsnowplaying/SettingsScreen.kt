@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.PlayArrow
@@ -901,7 +902,7 @@ fun SettingsScreen(
                                 item { SRow("${stringResource(R.string.settings_info_open)}: ${stringResource(if (titleInfo) R.string.settings_info_title else R.string.settings_info_button)}", Icons.Outlined.Info, popupIndex == 8) }
                                 item { SRow("${stringResource(R.string.settings_cover_color)}: ${if (coverColor) onLabel else offLabel}", null, popupIndex == 9) }
                                 item { SRow("${stringResource(R.string.settings_track_number)}: ${if (showTrackNumber) onLabel else offLabel}", null, popupIndex == 10) }
-                                item { SRow((if (showOnLauncher) "☑  " else "☐  ") + stringResource(R.string.settings_show_on_launcher), null, popupIndex == 11) }
+                                item { SRow("${stringResource(R.string.settings_show_on_launcher)}: ${if (showOnLauncher) onLabel else offLabel}", Icons.Filled.Home, popupIndex == 11) }
                             }
                         }
                         "playerset" -> {
