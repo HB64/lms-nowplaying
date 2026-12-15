@@ -48,7 +48,7 @@
     <string name="settings_info_title">Title</string>
     <string name="settings_by_from">“by” and “from”</string>
     <string name="settings_np_view">Now playing settings</string>
-    <string name="settings_show_on_launcher">Show media card on home screen</string>
+    <string name="settings_show_on_launcher">Show media card on device home screen</string>
     <string name="settings_player">Player settings</string>
     <string name="settings_np_text_size">Text size</string>
     <string name="settings_np_cover_size">Cover size</string>
