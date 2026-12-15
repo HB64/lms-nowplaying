@@ -223,6 +223,7 @@ fun PlayerScreen(){
     val mediaContext = LocalContext.current.applicationContext
 
     fun publishMediaState() {
+        if (!AppConfig.current.showOnLauncher) return
         val mac = LMS.playerMac
         if (mac == "00:00:00:00:00:00" || mac != shownMac || songName.isBlank() || songName == "Song Name" || stopped || LMS.queueEmpty) {
             LmsMediaSessionService.clear(mediaContext)
@@ -340,7 +341,7 @@ fun PlayerScreen(){
                         lmsArtUrl = ""
                         artistDefaultArtUrl = ""
                         jellyfinArtUrl = ""
-                        LmsMediaSessionService.clear(mediaContext)
+                        if (AppConfig.current.showOnLauncher) LmsMediaSessionService.clear(mediaContext)
                         return@launch
                     }
                     if (_songName == "" || (_songName == currentSong && albumArtUrl.isNotEmpty() && _artworkUrl == shownArtworkUrl)) return@launch
@@ -467,7 +468,7 @@ fun PlayerScreen(){
                 playing = false
                 elapsedTime = 0.0
                 trackDuration = 0.0
-                LmsMediaSessionService.clear(mediaContext)
+                if (AppConfig.current.showOnLauncher) LmsMediaSessionService.clear(mediaContext)
             }
             delay(2000)
         }

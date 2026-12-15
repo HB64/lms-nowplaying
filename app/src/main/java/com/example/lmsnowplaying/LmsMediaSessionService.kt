@@ -102,6 +102,10 @@ class LmsMediaSessionService : Service() {
             positionSeconds: Double,
             playing: Boolean,
         ) {
+            if (!AppConfig.current.showOnLauncher) {
+                clear(context)
+                return
+            }
             if (playerMac.isBlank() || playerMac == NO_PLAYER || title.isBlank()) {
                 clear(context)
                 return
@@ -250,6 +254,10 @@ class LmsMediaSessionService : Service() {
     }
 
     private fun applySnapshot(snapshot: Snapshot) {
+        if (!AppConfig.current.showOnLauncher) {
+            clearSession(stopService = true)
+            return
+        }
         if (snapshot.playerMac != LMS.playerMac && LMS.playerMac != NO_PLAYER) return
         sessionSnapshot = snapshot
         activeSession = true
@@ -354,6 +362,7 @@ class LmsMediaSessionService : Service() {
         pollMutex.withLock {
             val result = withContext(Dispatchers.IO) {
                 if (AppConfig.current.lmsUrl.isBlank()) AppConfig.load(applicationContext)
+                if (!AppConfig.current.showOnLauncher) return@withContext PollResult.Clear
                 val now = System.currentTimeMillis()
                 if (forcePlayerRefresh || now - lastPlayerRefreshAt >= PLAYER_REFRESH_INTERVAL_MS) {
                     LMS.getPlayers()
