@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.PlayArrow
@@ -180,6 +181,7 @@ fun SettingsScreen(
     var localPlayerStopOnExit by remember { mutableStateOf(initial.localPlayerStopOnExit) }
     var showVolumeSlider by remember { mutableStateOf(initial.showVolumeSlider) }
     var showTrackInfoLine by remember { mutableStateOf(initial.showTrackInfoLine) }
+    var showOnLauncher by remember { mutableStateOf(initial.showOnLauncher) }
     var showByFrom by remember { mutableStateOf(initial.showByFrom) }
     var titleInfo by remember { mutableStateOf(initial.titleInfo) }
     var coverColor by remember { mutableStateOf(initial.coverColor) }
@@ -275,7 +277,7 @@ fun SettingsScreen(
     // First start (no settings yet): "Save and start".
     val hasCancel = onCancel != null
     val saveRow = 5
-    // Row 2: Now Playing settings (background, movement, by/from, text size, cover size, track info, volume step, seek step).
+    // Row 2: Now Playing settings (background, movement, by/from, text and cover size, track info, volume/seek, launcher session).
     // Row 4: Player settings (Local player, Default player, Synchronize…).
     // Row 5: My Music items and order (from the ⋮ menu) or Save and start (first start).
     // Row 6 (only from the ⋮ menu): About (version and release notes).
@@ -329,6 +331,7 @@ fun SettingsScreen(
             localPlayerAutoStart = localPlayerAutoStart && localPlayerApp != SettingsRepository.LOCAL_PLAYER_NONE,
             showVolumeSlider = showVolumeSlider,
             showTrackInfoLine = showTrackInfoLine,
+            showOnLauncher = showOnLauncher,
             showByFrom = showByFrom,
             titleInfo = titleInfo,
             coverColor = coverColor,
@@ -591,7 +594,7 @@ fun SettingsScreen(
                                     "defplayer" -> defPlayers.size + 2
                                     "mymusic" -> myMusicIds.size
                                     "syncmenu" -> 2
-                                    "npview" -> 11
+                                    "npview" -> 12
                                     "playerset" -> if (hasCancel) 6 else 1
                                     "library" -> libs.size + 1
                                     "libplayer" -> libPlayers.size.coerceAtLeast(1)
@@ -732,6 +735,11 @@ fun SettingsScreen(
                                             8 -> { titleInfo = !titleInfo; persist() }
                                             9 -> { coverColor = !coverColor; persist() }
                                             10 -> { showTrackNumber = !showTrackNumber; persist() }
+                                            11 -> {
+                                                showOnLauncher = !showOnLauncher
+                                                persist()
+                                                if (!showOnLauncher) LmsMediaSessionService.clear(context)
+                                            }
                                         }
                                         "defplayer" -> {
                                             if (popupIndex == -1) {
@@ -916,6 +924,7 @@ fun SettingsScreen(
                                 item { SRow("${stringResource(R.string.settings_info_open)}: ${stringResource(if (titleInfo) R.string.settings_info_title else R.string.settings_info_button)}", Icons.Outlined.Info, popupIndex == 8) }
                                 item { SRow("${stringResource(R.string.settings_cover_color)}: ${if (coverColor) onLabel else offLabel}", CoverColorIcon, popupIndex == 9) }
                                 item { SRow("${stringResource(R.string.settings_track_number)}: ${if (showTrackNumber) onLabel else offLabel}", TrackNumberIcon, popupIndex == 10) }
+                                item { SRow("${stringResource(R.string.settings_show_on_launcher)}: ${if (showOnLauncher) onLabel else offLabel}", Icons.Filled.Home, popupIndex == 11) }
                             }
                         }
                         "playerset" -> {

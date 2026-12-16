@@ -44,6 +44,7 @@ object SettingsRepository {
     private val LOCAL_PLAYER_AUTOSTART = booleanPreferencesKey("local_player_autostart")
     private val SHOW_VOLUME_SLIDER = booleanPreferencesKey("show_volume_slider")
     private val SHOW_TRACK_INFO_LINE = booleanPreferencesKey("show_track_info_line")
+    private val SHOW_ON_LAUNCHER = booleanPreferencesKey("show_on_launcher")
     private val SHOW_BY_FROM = booleanPreferencesKey("show_by_from")
     private val TITLE_INFO = booleanPreferencesKey("title_info")
     private val COVER_COLOR = booleanPreferencesKey("cover_color")
@@ -128,6 +129,8 @@ object SettingsRepository {
         // The ⓘ button next to the title (technical info of the track); off by default.
         // One line with the main technical data under the album line; off by default.
         val showTrackInfoLine: Boolean = false,
+        // Publish the current track to Android media-session surfaces; off by default.
+        val showOnLauncher: Boolean = false,
         // The words "by" and "from" before artist and album on Now Playing.
         val showByFrom: Boolean = true,
         // Info view opens from the track title instead of the info button; off by default.
@@ -180,6 +183,7 @@ object SettingsRepository {
                 localPlayerStopOnExit = prefs[LOCAL_PLAYER_STOP_ON_EXIT] ?: false,
                 showVolumeSlider = prefs[SHOW_VOLUME_SLIDER] ?: true,
                 showTrackInfoLine = prefs[SHOW_TRACK_INFO_LINE] ?: false,
+                showOnLauncher = prefs[SHOW_ON_LAUNCHER] ?: false,
                 showByFrom = prefs[SHOW_BY_FROM] ?: true,
                 titleInfo = prefs[TITLE_INFO] ?: false,
                 coverColor = prefs[COVER_COLOR] ?: false,
@@ -223,6 +227,7 @@ object SettingsRepository {
             prefs[LOCAL_PLAYER_STOP_ON_EXIT] = settings.localPlayerStopOnExit
             prefs[SHOW_VOLUME_SLIDER] = settings.showVolumeSlider
             prefs[SHOW_TRACK_INFO_LINE] = settings.showTrackInfoLine
+            prefs[SHOW_ON_LAUNCHER] = settings.showOnLauncher
             prefs[SHOW_BY_FROM] = settings.showByFrom
             prefs[TITLE_INFO] = settings.titleInfo
             prefs[COVER_COLOR] = settings.coverColor

@@ -89,9 +89,10 @@ class MainActivity : ComponentActivity() {
         }
         // The player app on this device stops together with LMSNP
         if (AppConfig.current.localPlayerStopOnExit) LocalPlayer.stop(this, AppConfig.current.localPlayerApp)
-        // Remove the task first and only then end the process: killing the
-        // process while the activity is still in the task makes Android
-        // restart the app (it then comes back with "No Player").
+        // Explicit Exit ends LMSNP even when the remote Lyrion player is left playing.
+        LmsMediaSessionService.clear(this)
+        // Remove the task before ending the process: killing it while the
+        // activity is still in the task makes Android restart the app.
         finishAndRemoveTask()
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ exitProcess(0) }, 500)
     }
@@ -277,6 +278,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         NavState.leavingForInstall = false
+        LmsMediaSessionService.setAppVisible(true)
         if (firstStart) {
             firstStart = false
             return
@@ -296,6 +298,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        LmsMediaSessionService.setAppVisible(false)
         val byUser = leftByUser
         leftByUser = false
         val asleep = !(getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
