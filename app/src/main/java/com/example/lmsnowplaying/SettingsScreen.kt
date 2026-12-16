@@ -83,6 +83,22 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.lmsnowplaying.composable.ActionBrowseIcon
+import com.example.lmsnowplaying.composable.AlbumArtistsIcon
+import com.example.lmsnowplaying.composable.ArtistsIcon
+import com.example.lmsnowplaying.composable.FavoritesIcon
+import com.example.lmsnowplaying.composable.MmComposersIcon
+import com.example.lmsnowplaying.composable.MmFolderIcon
+import com.example.lmsnowplaying.composable.MmGenresIcon
+import com.example.lmsnowplaying.composable.MmNewMusicIcon
+import com.example.lmsnowplaying.composable.MmReleasesIcon
+import com.example.lmsnowplaying.composable.MmYearsIcon
+import com.example.lmsnowplaying.composable.CoverColorIcon
+import com.example.lmsnowplaying.composable.CoverSizeIcon
+import com.example.lmsnowplaying.composable.SubtitlesIcon
+import com.example.lmsnowplaying.composable.TextSizeIcon
+import com.example.lmsnowplaying.composable.TrackInfoIcon
+import com.example.lmsnowplaying.composable.TrackNumberIcon
 import com.example.lmsnowplaying.composable.BackgroundMenuIcon
 import com.example.lmsnowplaying.composable.FilmstripIcon
 import com.example.lmsnowplaying.composable.HintLazyColumn
@@ -278,6 +294,12 @@ fun SettingsScreen(
         stringResource(R.string.browse_playlists)
     )
     // The items in their chosen order; items missing from the saved order (or new ones) follow at the end.
+    val myMusicIcons = mapOf(
+        "albumartists" to AlbumArtistsIcon, "artists" to ArtistsIcon, "composers" to MmComposersIcon,
+        "genres" to MmGenresIcon, "years" to MmYearsIcon, "releases" to MmReleasesIcon,
+        "newmusic" to MmNewMusicIcon, "folders" to MmFolderIcon, "favorites" to FavoritesIcon,
+        "playlists" to ActionBrowseIcon
+    )
     val orderedIds: () -> List<String> = { (myMusicOrder.filter { it in myMusicIds } + myMusicIds.filter { it !in myMusicOrder }).distinct() }
 
     val buildSettings: () -> SettingsRepository.Settings = {
@@ -848,7 +870,7 @@ fun SettingsScreen(
                                 )
                             }
                             orderedIds().forEachIndexed { i, id ->
-                                SRow((if (orderGrab && popupIndex == i) "⇅  " else "") + (if (id in hiddenMyMusic) "☐  " else "☑  ") + myMusicLabels[myMusicIds.indexOf(id)], null, popupIndex == i)
+                                SRow((if (orderGrab && popupIndex == i) "⇅  " else "") + (if (id in hiddenMyMusic) "☐  " else "☑  ") + myMusicLabels[myMusicIds.indexOf(id)], myMusicIcons[id], popupIndex == i)
                             }
                         }
                         "npview" -> {
@@ -885,15 +907,15 @@ fun SettingsScreen(
                             ) {
                                 item { SRow("${stringResource(R.string.menu_background_prefix)}: ${bgLabels[bgValues.indexOf(backgroundStyle).coerceAtLeast(0)]}", BackgroundMenuIcon, popupIndex == 0) }
                                 item { SRow("${stringResource(R.string.menu_background_motion_prefix)}: ${motionLabels[backgroundMotion.coerceIn(0, 2)]}", BackgroundMenuIcon, popupIndex == 1, dim = backgroundStyle != SettingsRepository.BACKGROUND_STYLE_ALBUM_DRIFT && backgroundStyle != SettingsRepository.BACKGROUND_STYLE_ALBUM_LAVA) }
-                                item { SRow((if (showByFrom) "☑  " else "☐  ") + stringResource(R.string.settings_by_from), null, popupIndex == 2) }
-                                item { SRow("${stringResource(R.string.settings_np_text_size)}:  ◀  ${if (npTextStep == 0) stringResource(R.string.np_size_normal) else "+$npTextStep"}  ▶", null, popupIndex == 3) }
-                                item { SRow("${stringResource(R.string.settings_np_cover_size)}:  ◀  ${if (npCoverStep == 0) stringResource(R.string.np_size_normal) else "+$npCoverStep"}  ▶", null, popupIndex == 4) }
-                                item { SRow("${stringResource(R.string.settings_track_info)}: ${if (showTrackInfoLine) onLabel else offLabel}", null, popupIndex == 5) }
+                                item { SRow((if (showByFrom) "☑  " else "☐  ") + stringResource(R.string.settings_by_from), SubtitlesIcon, popupIndex == 2) }
+                                item { SRow("${stringResource(R.string.settings_np_text_size)}:  ◀  ${if (npTextStep == 0) stringResource(R.string.np_size_normal) else "+$npTextStep"}  ▶", TextSizeIcon, popupIndex == 3) }
+                                item { SRow("${stringResource(R.string.settings_np_cover_size)}:  ◀  ${if (npCoverStep == 0) stringResource(R.string.np_size_normal) else "+$npCoverStep"}  ▶", CoverSizeIcon, popupIndex == 4) }
+                                item { SRow("${stringResource(R.string.settings_track_info)}: ${if (showTrackInfoLine) onLabel else offLabel}", TrackInfoIcon, popupIndex == 5) }
                                 item { SRow("${stringResource(R.string.menu_volume_step_prefix)}: $volumeStep%", VolumeIcon, popupIndex == 6) }
                                 item { SRow("${stringResource(R.string.menu_seek_step_prefix)}: $seekStep s", Icons.Filled.FastForward, popupIndex == 7) }
                                 item { SRow("${stringResource(R.string.settings_info_open)}: ${stringResource(if (titleInfo) R.string.settings_info_title else R.string.settings_info_button)}", Icons.Outlined.Info, popupIndex == 8) }
-                                item { SRow("${stringResource(R.string.settings_cover_color)}: ${if (coverColor) onLabel else offLabel}", null, popupIndex == 9) }
-                                item { SRow("${stringResource(R.string.settings_track_number)}: ${if (showTrackNumber) onLabel else offLabel}", null, popupIndex == 10) }
+                                item { SRow("${stringResource(R.string.settings_cover_color)}: ${if (coverColor) onLabel else offLabel}", CoverColorIcon, popupIndex == 9) }
+                                item { SRow("${stringResource(R.string.settings_track_number)}: ${if (showTrackNumber) onLabel else offLabel}", TrackNumberIcon, popupIndex == 10) }
                             }
                         }
                         "playerset" -> {
