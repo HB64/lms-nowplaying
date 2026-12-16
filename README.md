@@ -18,7 +18,7 @@ If you have a Jellyfin instance, you can provide the credentials to grab the bac
 - **Mix menu**: SugarCube, MIPster, Random Flow, Random Mix, Don't Stop The Music and Bliss Mixer.
 - **Players**: a default player that is selected at start, standby on exit, and a [local player](docs/local-player.md) (SB Player or Squeezelite) on the device LMSNP runs on. See [Volume control](docs/volume.md) for how the volume works.
 - **Screen saver**: the screen is only kept on while the music plays.
-- **Media card** (optional, off by default): show what plays on the home screen of a launcher that supports media cards.
+- **[Media card](docs/media-card.md)** (optional, off by default): show what plays on the home screen of a launcher that supports media cards.
 - English and Dutch, following the language of the device. Settings are on the device only; nothing is compiled into the APK.
 
 ## More info
@@ -26,6 +26,7 @@ If you have a Jellyfin instance, you can provide the credentials to grab the bac
 - [Volume control](docs/volume.md)
 - [Local player](docs/local-player.md)
 - [Saving the queue as a playlist](docs/saving-the-queue.md)
+- [Media card](docs/media-card.md)
 - [Building from source](docs/building.md) (including Jellyfin compatibility)
 
 # Installing without building
