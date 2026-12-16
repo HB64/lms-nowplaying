@@ -1,6 +1,6 @@
 [← Back to the README](../README.md)
 
-# Volume
+# Volume control
 
 **Volume buttons.** Where the volume buttons of your remote go is something you set up on your Android or Google TV device (such as an Nvidia Shield). They can go to the device itself, or to your TV or receiver through infrared or HDMI-CEC. LMSNP can only use the volume buttons that reach the device it runs on. If the volume goes to another device through infrared or HDMI-CEC, LMSNP never sees the key presses. Then control the volume with the remote of the TV or whichever other device plays the sound (receiver, soundbar, active speakers).
 

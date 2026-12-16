@@ -18,9 +18,9 @@ Both work with LMSNP. I prefer Squeezelite: it is free, finds your server by its
 - *None / SB Player / Squeezelite:* the app you use.
 - *Auto-start:* LMSNP starts the player itself, also each time you come back to the app. With Auto-start on, the "Start local player" entry is not in the ⋮ menu.
 - *Stop on exit:* stops the player app when you close LMSNP.
-- *Control device volume:* see Volume.
+- *Control device volume:* see Volume control.
 - *Volume slider* (SB Player only): show or hide the slider.
-- *Fixed volume 100% (Lyrion)* (Squeezelite only): see Volume.
+- *Fixed volume 100% (Lyrion)* (Squeezelite only): see Volume control.
 
 **Start / stop from the menu.** With Auto-start off, the ⋮ menu has "Start local player" or "Stop local player". LMSNP decides whether the player runs from Lyrion's player list (the type of player and the IP address of this device). If Lyrion sees the device under another address (NAT, a VPN), the entry can say "Start" while the player is running.
 
