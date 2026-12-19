@@ -389,7 +389,8 @@ fun QueuePanel() {
 
 // Cover address of a queue track; streams have a made-up numeric cover id with no picture behind it
 private fun queueTrackImageUrl(track: QueueTrack): String? {
-    val realCover = track.coverId.isNotBlank() && track.coverId.toLongOrNull() == null
+    // A hash can be all digits: only a negative number is the made-up id of a stream (as on Now playing)
+    val realCover = track.coverId.isNotBlank() && (track.coverId.toLongOrNull() ?: 1L) > 0
     return when {
         realCover -> coverUrl(track.coverId)
         track.artworkUrl.startsWith("http") -> track.artworkUrl

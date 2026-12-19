@@ -88,6 +88,7 @@ import okhttp3.OkHttpClient
 // a time behind tabs. Left/Right pick a tab, Up/Down scroll the section; Back (handled by the caller)
 // closes it. The texts come from the Music and Artist Information plugin on the server, and each
 // section fills in as its answer arrives.
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 // target: opened from a Browse row (artist tab and/or release tab of that artist or album); onClose closes it with Left
 fun InfoOverview(artist: String, album: String, title: String, coverUrl: String, source: String, elapsed: Double = 0.0, target: InfoTarget? = null, onClose: () -> Unit = {}) {
@@ -205,6 +206,16 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
         stringResource(R.string.info_tab_lyrics),
     )
 
+    // The three buttons on the "tracks" line of the release: 0 play, 1 plays next, 2 add to the queue
+    var headBtn by remember { mutableStateOf(0) }
+    val runAlbum: (String, Int) -> Unit = { cmd, msg ->
+        val id = albumId.orEmpty()
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { LMS.playlistControl(cmd, albumId = id) }
+            Toast.makeText(appContext, appContext.getString(if (ok) msg else R.string.common_no_player), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -245,7 +256,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                 val enter = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                 val dpad = e.key == Key.DirectionLeft || e.key == Key.DirectionRight ||
                     e.key == Key.DirectionUp || e.key == Key.DirectionDown
-                if (!dpad && !(enter && onList && albumSel >= 0)) return@onPreviewKeyEvent false
+                if (!dpad && !(enter && onList && (albumSel >= 0 || (albumSel == -2 && active == 1)))) return@onPreviewKeyEvent false
                 if (e.type == KeyEventType.KeyUp && enter && openOnUp[0]) {
                     openOnUp[0] = false
                     val picked = albumItems.getOrNull(albumSel)
@@ -267,12 +278,22 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                         return top > 0 && (sc.value >= sc.maxValue || sc.value + viewport * 0.6f >= top)
                     }
                     when (e.key) {
-                        Key.DirectionLeft -> { if (target != null && active <= minTab) onClose() else active = (active - 1).coerceAtLeast(minTab); albumSel = -1 }
-                        Key.DirectionRight -> { active = (active + 1).coerceAtMost(maxTab); albumSel = -1 }
+                        Key.DirectionLeft ->
+                            if (albumSel == -2 && headBtn > 0) headBtn--
+                            else { if (target != null && active <= minTab) onClose() else active = (active - 1).coerceAtLeast(minTab); albumSel = -1 }
+                        Key.DirectionRight ->
+                            if (albumSel == -2 && headBtn < 2) headBtn++
+                            else if (albumSel == -2) { }
+                            else { active = (active + 1).coerceAtMost(maxTab); albumSel = -1 }
                         Key.DirectionUp ->
-                            if (onList && albumSel >= 0) albumSel-- else scope.launch { scrolls[active].animateScrollBy(-stepPx) }
+                            // -2 = the "tracks" line of the release, which opens the menu of the whole album
+                            if (albumSel == -2) albumSel = -1
+                            else if (onList && albumSel >= 0) {
+                                albumSel = if (active == 1 && albumSel == 0 && albumId.orEmpty().isNotBlank()) { headBtn = 0; -2 } else albumSel - 1
+                            } else scope.launch { scrolls[active].animateScrollBy(-stepPx) }
                         Key.DirectionDown ->
-                            if (onList && albumSel >= 0) albumSel = (albumSel + 1).coerceAtMost(size - 1)
+                            if (albumSel == -2) albumSel = 0
+                            else if (onList && albumSel >= 0) albumSel = (albumSel + 1).coerceAtMost(size - 1)
                             else if (onList && listOnScreen()) {
                                 // Start on the album / track that is playing
                                 albumSel = if (active == 0) albumItems.indexOfFirst { it.name == album }.coerceAtLeast(0)
@@ -281,7 +302,13 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                             else scope.launch { scrolls[active].animateScrollBy(stepPx) }
                         else -> if (enter) {
                             // An album opens in Browse (tracks, play, next, add); a track gets its menu here
-                            if (active == 0) openOnUp[0] = true else { menuIdx = 0; enterHeld[0] = true }
+                            if (albumSel == -2) {
+                                if (e.nativeKeyEvent.repeatCount == 0) when (headBtn) {
+                                    0 -> runAlbum("load", R.string.folder_album_playing)
+                                    1 -> runAlbum("insert", R.string.folder_album_next)
+                                    else -> runAlbum("add", R.string.folder_album_added)
+                                }
+                            } else if (active == 0) openOnUp[0] = true else { menuIdx = 0; enterHeld[0] = true }
                         }
                     }
                 }
@@ -328,11 +355,33 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                 if (!list.isNullOrEmpty()) {
                     Spacer(Modifier.height(20.dp))
                     val total = list.sumOf { it.seconds }
-                    Text(
-                        text = stringResource(if (list.size == 1) R.string.info_tracks_one else R.string.info_tracks_many, list.size, infoTime(total)),
-                        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.onGloballyPositioned { anchors[2] = it.positionInParent().y.toInt() },
-                    )
+                    // The line above the tracks is selectable (Up from the first track): the menu of the whole album
+                    val headSel = albumSel == -2 && menuIdx < 0
+                    val headBring = remember { BringIntoViewRequester() }
+                    LaunchedEffect(albumSel) { if (albumSel == -2) headBring.bringIntoView() }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                            .onGloballyPositioned { anchors[2] = it.positionInParent().y.toInt() }
+                            .bringIntoViewRequester(headBring)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (headSel) Color.White.copy(alpha = 0.25f) else Color.Transparent)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(if (list.size == 1) R.string.info_tracks_one else R.string.info_tracks_many, list.size, infoTime(total)),
+                            color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (albumId.orEmpty().isNotBlank()) listOf(ActionPlayIcon, ActionNextIcon, ActionAddIcon).forEachIndexed { i, icon ->
+                            Icon(
+                                icon, contentDescription = null, tint = Color.White.copy(alpha = if (headSel && headBtn == i) 1f else 0.7f),
+                                modifier = Modifier.padding(start = 6.dp).clip(CircleShape)
+                                    .background(if (headSel && headBtn == i) Color.White.copy(alpha = 0.3f) else Color.Transparent)
+                                    .padding(6.dp).size(20.dp),
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     list.forEachIndexed { i, t ->
                         InfoTrackRow(t, t.id == trackId, i == albumSel, -1)
