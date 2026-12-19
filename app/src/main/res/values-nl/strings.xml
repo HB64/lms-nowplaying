@@ -117,6 +117,8 @@
     <string name="browse_track">Nummer</string>
     <string name="browse_library">Bibliotheek: %1$s</string>
     <string name="browse_count_artists">%1$d artiesten</string>
+    <string name="browse_count_results">%1$d resultaten</string>
+    <string name="browse_info_hint">OK ingedrukt houden voor info</string>
     <string name="browse_count_albums">%1$d albums</string>
     <string name="browse_count_genres">%1$d genres</string>
     <string name="browse_count_years">%1$d jaren</string>

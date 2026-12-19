@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
  * composable tree) can ask MainActivity to show the Settings screen again,
  * without needing a NavHost for a single extra screen.
  */
+class InfoTarget(val artist: String, val album: String = "", val albumId: String = "", val coverUrl: String = "")
+
 object NavState {
     var showSettings by mutableStateOf(false)
 
@@ -49,6 +51,11 @@ object NavState {
 
     // An album that Browse opens on (its tracks) once, set from the info screen
     var openAlbum: com.example.lmsnowplaying.network.logitechmediaserver.BrowseItem? = null
+
+    // Info screen opened from a Browse row with a long press on OK (an artist, or an album with its artist)
+    var browseInfo by mutableStateOf<InfoTarget?>(null)
+    // An album picked in that info screen: Browse opens its tracks
+    var browseOpenAlbum by mutableStateOf<com.example.lmsnowplaying.network.logitechmediaserver.BrowseItem?>(null)
 
     // True while a text field of the Browse panel has the focus: the panel moves up, out of the keyboard's way.
     var typing by mutableStateOf(false)

@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -528,7 +529,8 @@ fun PlayerScreen(){
             if (NavState.showBrowse || NavState.showQueue || NavState.showInfo) {
                 // The info view is for reading, so it stays open longer
                 if (NavState.showInfo && NavState.infoKeepOpen) continue
-                if (idle > (if (NavState.showInfo) 120_000 else 15_000)) {
+                if (idle > (if (NavState.showInfo || NavState.browseInfo != null) 120_000 else 15_000)) {
+                    NavState.browseInfo = null
                     NavState.showBrowse = false
                     NavState.showQueue = false
                     NavState.showInfo = false
@@ -584,7 +586,7 @@ fun PlayerScreen(){
     // MainActivity: back into the open panel, or to Play/Pause, instead of where Android picks
     DisposableEffect(Unit) {
         NavState.refocus = {
-            if (NavState.menuOpen || NavState.tipOpen || NavState.showInfo || NavState.showSettings) false
+            if (NavState.menuOpen || NavState.tipOpen || NavState.showInfo || NavState.showSettings || NavState.browseInfo != null) false
             else if (NavState.showBrowse || NavState.showQueue) NavState.panelRefocus?.invoke() == true
             else try { playFocusRequester.requestFocus(); true } catch (_: Exception) { false }
         }
@@ -1243,12 +1245,26 @@ fun PlayerScreen(){
             val typing = NavState.typing
             Box(modifier = Modifier
                 .align(if (typing) Alignment.TopStart else Alignment.BottomStart)
+                // While the info screen of a row is open, nothing in the panel may take the focus
+                .focusProperties { canFocus = NavState.browseInfo == null }
                 .padding(
                     start = 80.dp,
                     top = if (typing) 64.dp else 0.dp,
                     bottom = if (typing) 0.dp else (browseScreenHeightDp - queueTopDp + 6.dp).coerceAtLeast(0.dp),
                 )) {
                 BrowseScreen()
+            }
+        }
+
+        // Info screen of an artist or album row that was long pressed in Browse; Browse stays underneath, so Back returns to the same list
+        LaunchedEffect(NavState.showBrowse) { if (!NavState.showBrowse) NavState.browseInfo = null }
+        NavState.browseInfo?.let { t ->
+            BackHandler(enabled = true) { NavState.browseInfo = null }
+            Box(modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxSize()
+                .padding(top = 64.dp)) {
+                com.example.lmsnowplaying.composable.InfoOverview(t.artist, t.album, "", t.coverUrl, "", target = t, onClose = { NavState.browseInfo = null })
             }
         }
 

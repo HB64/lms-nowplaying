@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -75,6 +76,7 @@ import com.example.lmsnowplaying.network.jellyfin.JellyfinApi
 import com.example.lmsnowplaying.network.logitechmediaserver.BrowseItem
 import com.example.lmsnowplaying.network.logitechmediaserver.LMS
 import com.example.lmsnowplaying.settings.AppConfig
+import com.example.lmsnowplaying.settings.InfoTarget
 import com.example.lmsnowplaying.settings.NavState
 import com.example.lmsnowplaying.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
@@ -87,8 +89,9 @@ import okhttp3.OkHttpClient
 // closes it. The texts come from the Music and Artist Information plugin on the server, and each
 // section fills in as its answer arrives.
 @Composable
-fun InfoOverview(artist: String, album: String, title: String, coverUrl: String, source: String, elapsed: Double = 0.0) {
-    val trackId = LMS.currentTrackId
+// target: opened from a Browse row (artist tab and/or release tab of that artist or album); onClose closes it with Left
+fun InfoOverview(artist: String, album: String, title: String, coverUrl: String, source: String, elapsed: Double = 0.0, target: InfoTarget? = null, onClose: () -> Unit = {}) {
+    val trackId = if (target != null) "" else LMS.currentTrackId
     val hasArtist = artist.isNotBlank()
 
     var artistInfo by remember(artist) { mutableStateOf<LMS.ArtistInfo?>(null) }
@@ -102,7 +105,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     // (as Material does). null = not known yet, empty = no album (streams).
     var albumId by remember(trackId) { mutableStateOf<String?>(null) }
     LaunchedEffect(trackId) {
-        albumId = if ((trackId.toIntOrNull() ?: -1) >= 0) withContext(Dispatchers.IO) { LMS.getAlbumIdOfTrack(trackId) } else ""
+        albumId = if (target != null) target.albumId else if ((trackId.toIntOrNull() ?: -1) >= 0) withContext(Dispatchers.IO) { LMS.getAlbumIdOfTrack(trackId) } else ""
     }
     LaunchedEffect(artist) {
         artistInfo = if (hasArtist) withContext(Dispatchers.IO) { LMS.getArtistInfo(artist) } else LMS.ArtistInfo("", "")
@@ -113,7 +116,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     }
     LaunchedEffect(artist, album, albumId) {
         val id = albumId ?: return@LaunchedEffect
-        review = if (hasArtist && album.isNotBlank()) withContext(Dispatchers.IO) { LMS.getAlbumReview(artist, album, id) } else ""
+        review = if ((hasArtist || id.isNotBlank()) && album.isNotBlank()) withContext(Dispatchers.IO) { LMS.getAlbumReview(artist, album, id) } else ""
     }
     LaunchedEffect(artist, title) {
         lyrics = if (hasArtist && title.isNotBlank()) withContext(Dispatchers.IO) { LMS.getLyrics(artist, title) } else ""
@@ -134,7 +137,9 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     val techLine by LMS.techLineFlow.collectAsState()
 
     // Tabs: 0 artist, 1 release, 2 track (details), 3 lyrics. It opens on the track details.
-    var active by remember { mutableStateOf(2) }
+    val minTab = if (target != null && target.artist.isBlank()) 1 else 0
+    val maxTab = if (target == null) 3 else if (target.album.isBlank()) 0 else 1
+    var active by remember { mutableStateOf(if (target == null) 2 else if (target.album.isNotBlank()) 1 else 0) }
     val scrolls = List(4) { rememberScrollState() }
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -174,6 +179,20 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
     val stepPx = with(LocalDensity.current) { 90.dp.toPx() }
     // Also when the menu closes: its icons had the focus
     LaunchedEffect(menuIdx >= 0, lyricsMenu) { if (menuIdx < 0 && !lyricsMenu) try { focus.requestFocus() } catch (_: Exception) { } }
+    // Opened from a Browse row: the panel below gave up its focus a moment ago, take it once more
+    val hasFocusNow = remember { BooleanArray(1) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(target) {
+        if (target != null) {
+            var tries = 0
+            while (tries++ < 20 && !hasFocusNow[0]) {
+                kotlinx.coroutines.delay(100)
+                // The row in the panel still holds the focus and does not give it up on a plain request
+                try { focusManager.clearFocus(force = true) } catch (_: Exception) { }
+                try { focus.requestFocus() } catch (_: Exception) { }
+            }
+        }
+    }
     // Back from the Browse panel that an album opened: the focus returns here
     LaunchedEffect(NavState.showBrowse) { if (!NavState.showBrowse) try { focus.requestFocus() } catch (_: Exception) { } }
 
@@ -191,6 +210,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
             .fillMaxSize()
             .background(menuBackground(Color(0xFF121212)))
             .focusRequester(focus)
+            .onFocusChanged { hasFocusNow[0] = it.hasFocus }
             .focusable()
             .onPreviewKeyEvent { e ->
                 if (e.key == Key.Back && backHeld[0]) {
@@ -230,9 +250,12 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                     openOnUp[0] = false
                     val picked = albumItems.getOrNull(albumSel)
                     if (picked != null) {
-                        NavState.openAlbum = picked
-                        NavState.showQueue = false
-                        NavState.showBrowse = true
+                        if (target != null) { NavState.browseOpenAlbum = picked; onClose() }
+                        else {
+                            NavState.openAlbum = picked
+                            NavState.showQueue = false
+                            NavState.showBrowse = true
+                        }
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -244,8 +267,8 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
                         return top > 0 && (sc.value >= sc.maxValue || sc.value + viewport * 0.6f >= top)
                     }
                     when (e.key) {
-                        Key.DirectionLeft -> { active = (active - 1).coerceAtLeast(0); albumSel = -1 }
-                        Key.DirectionRight -> { active = (active + 1).coerceAtMost(3); albumSel = -1 }
+                        Key.DirectionLeft -> { if (target != null && active <= minTab) onClose() else active = (active - 1).coerceAtLeast(minTab); albumSel = -1 }
+                        Key.DirectionRight -> { active = (active + 1).coerceAtMost(maxTab); albumSel = -1 }
                         Key.DirectionUp ->
                             if (onList && albumSel >= 0) albumSel-- else scope.launch { scrolls[active].animateScrollBy(-stepPx) }
                         Key.DirectionDown ->
@@ -266,7 +289,7 @@ fun InfoOverview(artist: String, album: String, title: String, coverUrl: String,
             }
     ) {
         Column(Modifier.fillMaxSize()) {
-        InfoTabs(tabLabels, active)
+        InfoTabs(tabLabels.subList(minTab, maxTab + 1), active - minTab)
         when (active) {
             0 -> InfoSection(artist, scrolls[0]) {
                 val info = artistInfo

@@ -106,6 +106,7 @@ import com.example.lmsnowplaying.network.logitechmediaserver.MixState
 import com.example.lmsnowplaying.network.logitechmediaserver.PluginSetting
 import com.example.lmsnowplaying.network.logitechmediaserver.RadioEntry
 import com.example.lmsnowplaying.network.logitechmediaserver.SearchResults
+import com.example.lmsnowplaying.settings.InfoTarget
 import com.example.lmsnowplaying.settings.NavState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -358,6 +359,10 @@ fun BrowseScreen() {
         chooseAlbum(album)
         albumArtist = chosenArtist?.name ?: ""
     }
+    // An album picked in the info screen of a row: its tracks open here
+    LaunchedEffect(NavState.browseOpenAlbum) {
+        NavState.browseOpenAlbum?.let { NavState.browseOpenAlbum = null; chooseAlbum(it) }
+    }
     val chooseTrack: (BrowseTrack) -> Unit = { track ->
         actionTrack = track
         selectedTrackId = track.id
@@ -529,6 +534,16 @@ fun BrowseScreen() {
                 }
             }
             }
+            // Hint on lists with artist or album rows: first a few seconds in place of the count
+            var hintOn by remember { mutableStateOf(false) }
+            val hintLevel = level == BrowseLevel.ARTISTS || level == BrowseLevel.ALBUM_ARTISTS ||
+                level == BrowseLevel.COMPOSERS || level == BrowseLevel.GENRE_ARTISTS ||
+                level == BrowseLevel.ALBUMS || level == BrowseLevel.YEAR_ALBUMS ||
+                level == BrowseLevel.NEW_MUSIC || level == BrowseLevel.RELEASES
+            LaunchedEffect(level) {
+                hintOn = hintLevel
+                if (hintLevel) { kotlinx.coroutines.delay(4000); hintOn = false }
+            }
             // Number of entries under the title, like Material (lists that are loaded)
             val count: Pair<Int, Int>? = when (level) {
                 BrowseLevel.ARTISTS -> artists?.size?.let { R.string.browse_count_artists to it }
@@ -549,7 +564,15 @@ fun BrowseScreen() {
                     reportedCount?.takeIf { it.first == level }?.let { R.string.browse_count_playlists to it.second }
                 else -> null
             }
-            if (count != null) {
+            if (hintOn && hintLevel) {
+                Text(
+                    stringResource(R.string.browse_info_hint),
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+                )
+            } else if (count != null) {
                 Text(
                     stringResource(count.first, count.second),
                     color = Color.White.copy(alpha = 0.6f),
@@ -831,6 +854,7 @@ fun BrowseScreen() {
                 )
                 BrowseLevel.ALBUMS -> AlbumList(
                     artistId = chosenArtist?.id ?: "",
+                    artistName = chosenArtist?.name ?: "",
                     role = albumsRole,
                     albums = albums,
                     onLoaded = { albums = it },
@@ -2580,6 +2604,7 @@ private fun LoadedList(
                 round = true,
                 imageLoader = imageLoader,
                 onClick = { onSelect(index) },
+                onLongPress = { NavState.browseInfo = InfoTarget(items[index].name) },
                 modifier = (if (index == selectedIndex) Modifier.focusRequester(startFocus) else Modifier).trackFocus(focusKey, index)
             ) else BrowseRow(
                 text = items[index].name,
@@ -2688,6 +2713,11 @@ private fun SearchPanel(
     val fieldFocus = remember { FocusRequester() }
     val firstResultFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    // The hint comes with the first results that have an artist or album, once per opening
+    val hasInfoRows = results != null && (results.artists.isNotEmpty() || results.albums.isNotEmpty())
+    var hintDone by remember { mutableStateOf(false) }
+    // The 4 seconds only run while the search field is not being typed in
+    LaunchedEffect(hasInfoRows, NavState.typing) { if (hasInfoRows && !NavState.typing && !hintDone) { kotlinx.coroutines.delay(4000); hintDone = true } }
     // Only an explicit search (keyboard's search key) moves focus to the
     // results; live results while typing must leave focus in the field.
     var jumpToResults by remember { mutableStateOf(false) }
@@ -2766,6 +2796,16 @@ private fun SearchPanel(
             return@Column
         }
 
+        // Under the field: the hint for a few seconds, otherwise the number of results
+        Text(
+            if (hasInfoRows && !hintDone) stringResource(R.string.browse_info_hint)
+            else stringResource(R.string.browse_count_results, results.artists.size + results.albums.size + results.tracks.size),
+            color = Color.White.copy(alpha = 0.6f),
+            fontSize = 12.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+        )
+
         // The very first result row (whichever group it is in) gets the
         // focus after a search.
         val imageLoader = rememberLmsImageLoader()
@@ -2783,6 +2823,7 @@ private fun SearchPanel(
                     ThumbRow(shownArtists[i].name, imageUrl = artistImageUrl(shownArtists[i]), placeholder = Icons.Filled.Person,
                         round = true, imageLoader = imageLoader,
                         onClick = { onArtist(shownArtists[i]) },
+                        onLongPress = { NavState.browseInfo = InfoTarget(shownArtists[i].name) },
                         modifier = if (i == 0) Modifier.focusRequester(firstResultFocus) else Modifier)
                 }
                 if (!artistsExpanded && results.artists.size > maxArtists) {
@@ -2800,6 +2841,7 @@ private fun SearchPanel(
                         onClick = { onAlbum(results.albums[i]) },
                         subtitle = results.albums[i].subtitle,
                         service = results.albums[i].service,
+                        onLongPress = { NavState.browseInfo = albumInfoTarget(results.albums[i], results.albums[i].subtitle) },
                         modifier = if (results.artists.isEmpty() && i == 0) Modifier.focusRequester(firstResultFocus) else Modifier)
                 }
             }
@@ -2863,6 +2905,12 @@ internal fun artistImageUrl(artist: BrowseItem): String? {
     else null
 }
 
+// The info screen for an album row: its cover in a size that fits the info screen
+private fun albumInfoTarget(album: BrowseItem, artist: String) = InfoTarget(
+    artist, album.name, album.id,
+    if (album.artworkId.isBlank()) "" else "${AppConfig.current.lmsUrl}/music/${album.artworkId}/cover_440x440_o.jpg",
+)
+
 internal fun coverUrl(id: String): String? =
     if (id.isBlank()) null else "${AppConfig.current.lmsUrl}/music/$id/cover_80x80_o.jpg"
 
@@ -2885,10 +2933,20 @@ internal fun ThumbRow(
     // imageUrl is a one-colour svg that is shown in white; fallbackUrl is used when it cannot be loaded
     tintWhite: Boolean = false,
     fallbackUrl: String? = null,
+    // Long press on OK (artist and album rows): opens the info screen; the focus comes back here after it closes
+    onLongPress: (() -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val context = LocalContext.current
+    val rowFocus = remember { FocusRequester() }
+    val pressState = remember { BooleanArray(2) }  // [0] long press done for this press, [1] this row opened the info screen
+    if (onLongPress != null) LaunchedEffect(NavState.browseInfo) {
+        if (NavState.browseInfo == null && pressState[1]) {
+            pressState[1] = false
+            try { rowFocus.requestFocus() } catch (_: Exception) { }
+        }
+    }
     var svgFailed by remember(imageUrl) { mutableStateOf(false) }
     var svgLoaded by remember(imageUrl) { mutableStateOf(false) }
     val tinted = tintWhite && !svgFailed
@@ -2896,6 +2954,16 @@ internal fun ThumbRow(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
+            .focusRequester(rowFocus)
+            .onPreviewKeyEvent { e ->
+                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                if (onLongPress == null || !ok) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown) {
+                    if (e.nativeKeyEvent.repeatCount == 0) { pressState[0] = false; return@onPreviewKeyEvent false }
+                    if (!pressState[0]) { pressState[0] = true; pressState[1] = true; onLongPress() }
+                    true
+                } else pressState[0]
+            }
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
             .background(if (focused) focusFill(0.25f) else Color.Transparent)
@@ -3063,6 +3131,7 @@ private fun ArtistList(
                     round = true,
                     imageLoader = imageLoader,
                     onClick = { onSelect(index) },
+                    onLongPress = { NavState.browseInfo = InfoTarget(artists[index].name) },
                     modifier = (if (index == selectedIndex) Modifier.focusRequester(startFocus) else Modifier).trackFocus(focusKey, index)
                 )
             }
@@ -3153,6 +3222,8 @@ private fun AlbumList(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     focusKey: String = "",
+    // The artist the list belongs to, for the info screen when the rows have no artist line
+    artistName: String = "",
 ) {
     LaunchedEffect(artistId, year, newest, all, albums == null) {
         if (albums == null) {
@@ -3188,6 +3259,7 @@ private fun AlbumList(
                 round = false,
                 imageLoader = imageLoader,
                 onClick = { onSelect(index) },
+                onLongPress = { NavState.browseInfo = albumInfoTarget(albums[index], albums[index].subtitle.ifBlank { artistName }) },
                 modifier = (if (index == selectedIndex) Modifier.focusRequester(startFocus) else Modifier)
                     .trackFocus(focusKey, index)
             )
