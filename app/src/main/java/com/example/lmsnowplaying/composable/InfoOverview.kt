@@ -728,17 +728,7 @@ private fun InfoText(text: String?, loading: String, none: String, centered: Boo
 // A line without text is a pause: the mark stays on the line that was sung last.
 @Composable
 private fun ColumnScope.SyncedLyrics(lines: List<LMS.LyricLine>, elapsedMs: Long, scroll: ScrollState, highlight: Boolean, follow: Boolean) {
-    var cur = -1
-    for (i in lines.indices) {
-        if (lines[i].timeMs > elapsedMs) break
-        if (lines[i].text.isNotBlank()) cur = i
-    }
-    // After the last sung line the mark moves on (the song's closing timestamp), as in Material
-    var passed = -1
-    for (i in lines.indices) if (lines[i].timeMs <= elapsedMs) passed = i
-    if (cur >= 0 && passed > cur && lines.drop(cur + 1).none { it.text.isNotBlank() }) cur = -1
-    // Without a closing timestamp the mark leaves the last line 10 seconds after it started
-    if (cur >= 0 && elapsedMs - lines[cur].timeMs > 10_000 && lines.drop(cur + 1).none { it.text.isNotBlank() }) cur = -1
+    val cur = lyricLineIndex(lines, elapsedMs)
     val tops = remember(lines) { IntArray(lines.size) }
     val lead = with(LocalDensity.current) { 140.dp.toPx() }.toInt()
     LaunchedEffect(cur, follow) {
@@ -765,6 +755,31 @@ private fun ColumnScope.SyncedLyrics(lines: List<LMS.LyricLine>, elapsedMs: Long
             )
         }
     }
+}
+
+// The line of timed lyrics that is sung at this time (-1 = none). A line without text is a pause:
+// the mark stays on the line that was sung last, and goes at the end of the song.
+internal fun lyricLineIndex(lines: List<LMS.LyricLine>, elapsedMs: Long): Int {
+    var cur = -1
+    for (i in lines.indices) {
+        if (lines[i].timeMs > elapsedMs) break
+        if (lines[i].text.isNotBlank()) cur = i
+    }
+    // After the last sung line the mark moves on (the song's closing timestamp), as in Material
+    var passed = -1
+    for (i in lines.indices) if (lines[i].timeMs <= elapsedMs) passed = i
+    if (cur >= 0 && passed > cur && lines.drop(cur + 1).none { it.text.isNotBlank() }) cur = -1
+    // Without a closing timestamp the mark leaves the last line 10 seconds after it started
+    if (cur >= 0 && elapsedMs - lines[cur].timeMs > 10_000 && lines.drop(cur + 1).none { it.text.isNotBlank() }) cur = -1
+    return cur
+}
+
+// For the subtitle on Now playing: also gone once the sung line is over and a pause (empty line) has started
+internal fun lyricSubtitleIndex(lines: List<LMS.LyricLine>, elapsedMs: Long): Int {
+    val cur = lyricLineIndex(lines, elapsedMs)
+    if (cur < 0) return -1
+    val paused = (cur + 1 until lines.size).any { lines[it].timeMs <= elapsedMs && lines[it].text.isBlank() }
+    return if (paused) -1 else cur
 }
 
 // One album of the artist; when picked, the actions to play it show right under it.

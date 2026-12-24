@@ -134,6 +134,8 @@ object NavState {
     // When the volume was last changed here (ms): the slider shows for a few
     // seconds after, and the polled value is ignored briefly so it doesn't jump back.
     var volumeShownAt by mutableStateOf(0L)
+    // The volume slider is on screen (focused or just changed); the lyrics line makes room for it
+    var volumeSliderVisible by mutableStateOf(false)
     // When the volume was last changed by this app itself (not by the player): only then is the polled value ignored
     var volumeLocalAt = 0L
 

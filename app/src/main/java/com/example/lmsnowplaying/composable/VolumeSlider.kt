@@ -63,6 +63,8 @@ fun VolumeSlider() {
     }
     val visible = focused || now - NavState.volumeShownAt < 4000
     val alpha by animateFloatAsState(if (visible) 1f else 0f, label = "volumeAlpha")
+    LaunchedEffect(visible) { NavState.volumeSliderVisible = visible }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { NavState.volumeSliderVisible = false } }
     val muted = NavState.volumeMuted
     val volume = NavState.volume
 

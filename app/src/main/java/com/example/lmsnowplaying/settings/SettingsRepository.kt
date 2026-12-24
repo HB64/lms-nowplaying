@@ -49,9 +49,11 @@ object SettingsRepository {
     private val TITLE_INFO = booleanPreferencesKey("title_info")
     private val COVER_COLOR = booleanPreferencesKey("cover_color")
     private val SHOW_TRACK_NUMBER = booleanPreferencesKey("show_track_number")
+    private val SHOW_LYRICS_LINE = booleanPreferencesKey("show_lyrics_line")
     private val LYRICS_HIGHLIGHT = booleanPreferencesKey("lyrics_highlight")
     private val LYRICS_AUTOSCROLL = booleanPreferencesKey("lyrics_autoscroll")
     private val NP_TEXT_STEP = intPreferencesKey("np_text_step")
+    private val LYRICS_LINE_STEP = intPreferencesKey("lyrics_line_step")
     private val NP_COVER_STEP = intPreferencesKey("np_cover_step")
     private val ONLY_CONTROL_DEFAULT = booleanPreferencesKey("only_control_default")
     private val HIDDEN_PLAYERS = stringSetPreferencesKey("hidden_players")
@@ -138,11 +140,14 @@ object SettingsRepository {
         // Focused rows and buttons in the menus take the colour of the cover; off by default.
         val coverColor: Boolean = false,
         val showTrackNumber: Boolean = false,
+        // The line of timed lyrics that is sung, under the buttons on Now playing; off by default.
+        val showLyricsLine: Boolean = false,
         // Timed lyrics: mark the line that is sung, and scroll along with it; both on by default.
         val lyricsHighlight: Boolean = true,
         val lyricsAutoScroll: Boolean = true,
         // Artist and album text on Now Playing: 0 = normal (14 sp), each step adds 2 sp (0..8).
         val npTextStep: Int = 0,
+        val lyricsLineStep: Int = 0,
         // Big cover on Now Playing: 0 = normal (240 dp), each step adds 20 dp (0..5).
         val npCoverStep: Int = 0,
         val onlyControlDefault: Boolean = false,
@@ -188,9 +193,11 @@ object SettingsRepository {
                 titleInfo = prefs[TITLE_INFO] ?: false,
                 coverColor = prefs[COVER_COLOR] ?: false,
                 showTrackNumber = prefs[SHOW_TRACK_NUMBER] ?: false,
+                showLyricsLine = prefs[SHOW_LYRICS_LINE] ?: false,
                 lyricsHighlight = prefs[LYRICS_HIGHLIGHT] ?: true,
                 lyricsAutoScroll = prefs[LYRICS_AUTOSCROLL] ?: true,
                 npTextStep = (prefs[NP_TEXT_STEP] ?: 0).coerceIn(0, 8),
+                lyricsLineStep = (prefs[LYRICS_LINE_STEP] ?: 0).coerceIn(0, 6),
                 npCoverStep = (prefs[NP_COVER_STEP] ?: 0).coerceIn(0, 5),
                 onlyControlDefault = prefs[ONLY_CONTROL_DEFAULT] ?: false,
                 hiddenPlayers = prefs[HIDDEN_PLAYERS] ?: emptySet(),
@@ -232,9 +239,11 @@ object SettingsRepository {
             prefs[TITLE_INFO] = settings.titleInfo
             prefs[COVER_COLOR] = settings.coverColor
             prefs[SHOW_TRACK_NUMBER] = settings.showTrackNumber
+            prefs[SHOW_LYRICS_LINE] = settings.showLyricsLine
             prefs[LYRICS_HIGHLIGHT] = settings.lyricsHighlight
             prefs[LYRICS_AUTOSCROLL] = settings.lyricsAutoScroll
             prefs[NP_TEXT_STEP] = settings.npTextStep
+            prefs[LYRICS_LINE_STEP] = settings.lyricsLineStep
             prefs[NP_COVER_STEP] = settings.npCoverStep
             prefs[ONLY_CONTROL_DEFAULT] = settings.onlyControlDefault
             prefs[HIDDEN_PLAYERS] = settings.hiddenPlayers

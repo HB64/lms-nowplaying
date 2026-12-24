@@ -3,6 +3,9 @@ package com.example.lmsnowplaying
 import com.example.lmsnowplaying.composable.focusFill
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.wrapContentHeight
+import com.example.lmsnowplaying.composable.lyricSubtitleIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -593,6 +596,20 @@ fun PlayerScreen(){
         onDispose { NavState.refocus = null; NavState.anyFocus = true }
     }
 
+    // Timed lyrics of the playing track, for the lyrics line under the buttons (only when that setting is on)
+    var lyricLines by remember { mutableStateOf<List<LMS.LyricLine>?>(null) }
+    LaunchedEffect(artistName, songName, AppConfig.current.showLyricsLine) {
+        lyricLines = null
+        if (AppConfig.current.showLyricsLine && artistName.isNotBlank() && songName.isNotBlank()) {
+            lyricLines = withContext(Dispatchers.IO) {
+                if (LMS.getLyrics(artistName, songName).isBlank()) null else LMS.getSyncedLyrics(artistName, songName)
+            }
+        }
+    }
+    val lyricText = if (AppConfig.current.showLyricsLine) lyricLines?.let { l ->
+        lyricSubtitleIndex(l, (elapsedTime * 1000).toLong()).takeIf { it >= 0 }?.let { l[it].text }
+    } else null
+
     Box(contentAlignment = Alignment.Center, modifier = Modifier
         .onFocusChanged { NavState.anyFocus = it.hasFocus }
         .onPreviewKeyEvent {
@@ -1146,11 +1163,12 @@ fun PlayerScreen(){
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxWidth().height(40.dp)
                 ) {
+                    LyricsLine(lyricText, AppConfig.current.lyricsLineStep)
                     com.example.lmsnowplaying.composable.VolumeSlider()
                 }
                 Spacer(modifier = Modifier.size(12.dp))
             } else {
-                Spacer(modifier = Modifier.size(64.dp))
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(64.dp)) { LyricsLine(lyricText, AppConfig.current.lyricsLineStep) }
             }
 
         }
@@ -1616,5 +1634,22 @@ private fun DrawScope.drawDriftingCover(
     val top = (size.height - h) / 2f + kotlin.math.cos(angle) * DRIFT_PAN_Y[motion] * size.height
     translate(left, top) {
         with(painter) { draw(Size(w, h), alpha = alpha, colorFilter = colorFilter) }
+    }
+}
+
+// The line of the timed lyrics that is sung, like a subtitle; gone while the volume slider is on screen
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun LyricsLine(text: String?, step: Int) {
+    Crossfade(targetState = if (NavState.volumeSliderVisible) null else text, label = "lyricsLine") { t ->
+        if (!t.isNullOrBlank()) Text(
+            text = t,
+            color = Color.White.copy(alpha = 0.85f),
+            fontSize = (16 + 3 * step).sp,
+            lineHeight = (20 + 4 * step).sp,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().wrapContentHeight(unbounded = true).padding(horizontal = 80.dp),
+        )
     }
 }

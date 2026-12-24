@@ -40,6 +40,8 @@
     <string name="settings_track_info_button">Trackinfo-knop</string>
     <string name="settings_track_info">Trackinfo</string>
     <string name="settings_cover_color">Hoeskleur-thema</string>
+    <string name="settings_lyrics_line_size">Grootte songtekstregel</string>
+    <string name="settings_lyrics_line">Songtekstregel onder de knoppen</string>
     <string name="settings_track_number">Tracknummer voor de titel</string>
     <string name="settings_lyrics_highlight">Huidige songtekstregel markeren</string>
     <string name="settings_lyrics_scroll">Songtekst automatisch scrollen</string>
