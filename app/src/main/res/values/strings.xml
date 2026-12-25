@@ -40,6 +40,8 @@
     <string name="settings_track_info_button">Track info button</string>
     <string name="settings_track_info">Track info</string>
     <string name="settings_cover_color">Cover colour theme</string>
+    <string name="settings_lyrics_line_color">Lyrics line in progress bar color</string>
+    <string name="settings_lyrics_line_light">Lighter lyrics line color</string>
     <string name="settings_lyrics_line_size">Lyrics line size</string>
     <string name="settings_lyrics_line">Lyrics line under the buttons</string>
     <string name="settings_track_number">Track number before title</string>

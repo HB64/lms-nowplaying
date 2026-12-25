@@ -1163,12 +1163,12 @@ fun PlayerScreen(){
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxWidth().height(40.dp)
                 ) {
-                    LyricsLine(lyricText, AppConfig.current.lyricsLineStep)
+                    LyricsLine(lyricText, AppConfig.current.lyricsLineStep, AppConfig.current.lyricsLineAccent, AppConfig.current.lyricsLineLight)
                     com.example.lmsnowplaying.composable.VolumeSlider()
                 }
                 Spacer(modifier = Modifier.size(12.dp))
             } else {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(64.dp)) { LyricsLine(lyricText, AppConfig.current.lyricsLineStep) }
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(64.dp)) { LyricsLine(lyricText, AppConfig.current.lyricsLineStep, AppConfig.current.lyricsLineAccent, AppConfig.current.lyricsLineLight) }
             }
 
         }
@@ -1640,11 +1640,11 @@ private fun DrawScope.drawDriftingCover(
 // The line of the timed lyrics that is sung, like a subtitle; gone while the volume slider is on screen
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun LyricsLine(text: String?, step: Int) {
+private fun LyricsLine(text: String?, step: Int, accent: Boolean, light: Int) {
     Crossfade(targetState = if (NavState.volumeSliderVisible) null else text, label = "lyricsLine") { t ->
         if (!t.isNullOrBlank()) Text(
             text = t,
-            color = Color.White.copy(alpha = 0.85f),
+            color = if (accent) androidx.compose.ui.graphics.lerp(NavState.accentColor, Color.White, light * 0.15f) else Color.White.copy(alpha = 0.85f),
             fontSize = (16 + 3 * step).sp,
             lineHeight = (20 + 4 * step).sp,
             maxLines = 2,

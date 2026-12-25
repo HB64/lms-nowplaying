@@ -54,6 +54,8 @@ object SettingsRepository {
     private val LYRICS_AUTOSCROLL = booleanPreferencesKey("lyrics_autoscroll")
     private val NP_TEXT_STEP = intPreferencesKey("np_text_step")
     private val LYRICS_LINE_STEP = intPreferencesKey("lyrics_line_step")
+    private val LYRICS_LINE_ACCENT = booleanPreferencesKey("lyrics_line_accent")
+    private val LYRICS_LINE_LIGHT = intPreferencesKey("lyrics_line_light")
     private val NP_COVER_STEP = intPreferencesKey("np_cover_step")
     private val ONLY_CONTROL_DEFAULT = booleanPreferencesKey("only_control_default")
     private val HIDDEN_PLAYERS = stringSetPreferencesKey("hidden_players")
@@ -148,6 +150,8 @@ object SettingsRepository {
         // Artist and album text on Now Playing: 0 = normal (14 sp), each step adds 2 sp (0..8).
         val npTextStep: Int = 0,
         val lyricsLineStep: Int = 0,
+        val lyricsLineAccent: Boolean = false,
+        val lyricsLineLight: Int = 0,
         // Big cover on Now Playing: 0 = normal (240 dp), each step adds 20 dp (0..5).
         val npCoverStep: Int = 0,
         val onlyControlDefault: Boolean = false,
@@ -198,6 +202,8 @@ object SettingsRepository {
                 lyricsAutoScroll = prefs[LYRICS_AUTOSCROLL] ?: true,
                 npTextStep = (prefs[NP_TEXT_STEP] ?: 0).coerceIn(0, 8),
                 lyricsLineStep = (prefs[LYRICS_LINE_STEP] ?: 0).coerceIn(0, 6),
+                lyricsLineAccent = prefs[LYRICS_LINE_ACCENT] ?: false,
+                lyricsLineLight = (prefs[LYRICS_LINE_LIGHT] ?: 0).coerceIn(0, 5),
                 npCoverStep = (prefs[NP_COVER_STEP] ?: 0).coerceIn(0, 5),
                 onlyControlDefault = prefs[ONLY_CONTROL_DEFAULT] ?: false,
                 hiddenPlayers = prefs[HIDDEN_PLAYERS] ?: emptySet(),
@@ -244,6 +250,8 @@ object SettingsRepository {
             prefs[LYRICS_AUTOSCROLL] = settings.lyricsAutoScroll
             prefs[NP_TEXT_STEP] = settings.npTextStep
             prefs[LYRICS_LINE_STEP] = settings.lyricsLineStep
+            prefs[LYRICS_LINE_ACCENT] = settings.lyricsLineAccent
+            prefs[LYRICS_LINE_LIGHT] = settings.lyricsLineLight
             prefs[NP_COVER_STEP] = settings.npCoverStep
             prefs[ONLY_CONTROL_DEFAULT] = settings.onlyControlDefault
             prefs[HIDDEN_PLAYERS] = settings.hiddenPlayers

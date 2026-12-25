@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -189,6 +190,8 @@ fun SettingsScreen(
     var showTrackNumber by remember { mutableStateOf(initial.showTrackNumber) }
     var showLyricsLine by remember { mutableStateOf(initial.showLyricsLine) }
     var lyricsLineStep by remember { mutableStateOf(initial.lyricsLineStep) }
+    var lyricsLineAccent by remember { mutableStateOf(initial.lyricsLineAccent) }
+    var lyricsLineLight by remember { mutableStateOf(initial.lyricsLineLight) }
     var npTextStep by remember { mutableStateOf(initial.npTextStep) }
     var npCoverStep by remember { mutableStateOf(initial.npCoverStep) }
     var localPlayerDeviceVolume by remember { mutableStateOf(initial.localPlayerDeviceVolume) }
@@ -341,6 +344,8 @@ fun SettingsScreen(
             showTrackNumber = showTrackNumber,
             showLyricsLine = showLyricsLine,
             lyricsLineStep = lyricsLineStep,
+            lyricsLineAccent = lyricsLineAccent,
+            lyricsLineLight = lyricsLineLight,
             lyricsHighlight = AppConfig.current.lyricsHighlight,
             lyricsAutoScroll = AppConfig.current.lyricsAutoScroll,
             npTextStep = npTextStep,
@@ -599,7 +604,7 @@ fun SettingsScreen(
                                     "defplayer" -> defPlayers.size + 2
                                     "mymusic" -> myMusicIds.size
                                     "syncmenu" -> 2
-                                    "npview" -> 14
+                                    "npview" -> 16
                                     "playerset" -> if (hasCancel) 6 else 1
                                     "library" -> libs.size + 1
                                     "libplayer" -> libPlayers.size.coerceAtLeast(1)
@@ -665,6 +670,8 @@ fun SettingsScreen(
                                     }
                                     event.key == Key.DirectionLeft && popup == "syncpick" -> { popup = "syncmenu"; popupIndex = 0 }
                                     event.key == Key.DirectionLeft && popup == "syncmenu" -> popup = ""
+                                    popup == "npview" && popupIndex == 15 && event.key == Key.DirectionRight -> { lyricsLineLight = (lyricsLineLight + 1).coerceAtMost(5); persist() }
+                                    popup == "npview" && popupIndex == 15 && event.key == Key.DirectionLeft -> { lyricsLineLight = (lyricsLineLight - 1).coerceAtLeast(0); persist() }
                                     popup == "npview" && popupIndex == 13 && event.key == Key.DirectionRight -> { lyricsLineStep = (lyricsLineStep + 1).coerceAtMost(6); persist() }
                                     popup == "npview" && popupIndex == 13 && event.key == Key.DirectionLeft -> { lyricsLineStep = (lyricsLineStep - 1).coerceAtLeast(0); persist() }
                                     popup == "npview" && popupIndex == 3 && event.key == Key.DirectionRight -> { npTextStep = (npTextStep + 1).coerceAtMost(8); persist() }
@@ -748,6 +755,7 @@ fun SettingsScreen(
                                                 if (!showOnLauncher) LmsMediaSessionService.clear(context)
                                             }
                                             12 -> { showLyricsLine = !showLyricsLine; persist() }
+                                            14 -> { lyricsLineAccent = !lyricsLineAccent; persist() }
                                         }
                                         "defplayer" -> {
                                             if (popupIndex == -1) {
@@ -935,6 +943,8 @@ fun SettingsScreen(
                                 item { SRow("${stringResource(R.string.settings_show_on_launcher)}: ${if (showOnLauncher) onLabel else offLabel}", Icons.Filled.Home, popupIndex == 11) }
                                 item { SRow("${stringResource(R.string.settings_lyrics_line)}: ${if (showLyricsLine) onLabel else offLabel}", Icons.Filled.MusicNote, popupIndex == 12) }
                                 item { SRow("${stringResource(R.string.settings_lyrics_line_size)}:  ◀  ${if (lyricsLineStep == 0) stringResource(R.string.np_size_normal) else "+$lyricsLineStep"}  ▶", TextSizeIcon, popupIndex == 13) }
+                                item { SRow("${stringResource(R.string.settings_lyrics_line_color)}: ${if (lyricsLineAccent) onLabel else offLabel}", Icons.Filled.Palette, popupIndex == 14) }
+                                item { SRow("${stringResource(R.string.settings_lyrics_line_light)}:  ◀  ${if (lyricsLineLight == 0) stringResource(R.string.np_size_normal) else "+$lyricsLineLight"}  ▶", Icons.Filled.Palette, popupIndex == 15) }
                             }
                         }
                         "playerset" -> {
